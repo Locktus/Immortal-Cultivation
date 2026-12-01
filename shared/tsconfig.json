@@ -8,5 +8,6 @@
     "declaration": true,
     "outDir": "dist"
   },
-  "include": ["types", "schemas", "rules"]
+  "include": ["types", "schemas", "rules"],
+  "exclude": ["**/*.test.ts", "**/*.spec.ts"]
 }
