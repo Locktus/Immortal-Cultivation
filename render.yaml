@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: immortal-cultivation
+    runtime: node
+    plan: starter
+    buildCommand: npm install && npm run build:production && npm run migrate:production
+    startCommand: npm run start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: immortal-cultivation-db
+          property: connectionString
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: APP_URL
+        sync: false
+      - key: CLIENT_URL
+        sync: false
+
+databases:
+  - name: immortal-cultivation-db
+    plan: starter

@@ -1,0 +1,171 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  username     String
+  passwordHash String
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  sessions     Session[]
+  characters   PersonalCharacter[]
+  campaigns    CampaignMember[]
+  campaignCharacters CampaignCharacter[]
+  characterHistory   CharacterHistory[]
+  activities         Activity[]
+
+  @@index([email])
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model PersonalCharacter {
+  id           String   @id @default(uuid())
+  ownerId      String
+  name         String
+  characterData Json
+  rulesVersion String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  deletedAt    DateTime?
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId])
+  @@index([updatedAt])
+}
+
+enum CampaignRole {
+  GM
+  PLAYER
+}
+
+model Campaign {
+  id          String          @id @default(uuid())
+  name        String
+  description String          @default("")
+  gmNotes     String          @default("")
+  ownerId     String
+  allowPlayerPrivateRolls Boolean @default(false)
+  archivedAt  DateTime?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  members     CampaignMember[]
+  invitations CampaignInvitation[]
+  characters  CampaignCharacter[]
+  activities  Activity[]
+}
+
+model CampaignMember {
+  id         String       @id @default(uuid())
+  campaignId String
+  userId     String
+  role       CampaignRole
+  joinedAt   DateTime     @default(now())
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, userId])
+  @@index([userId])
+}
+
+model CampaignInvitation {
+  id        String    @id @default(uuid())
+  campaignId String
+  codeHash  String    @unique
+  createdById String
+  expiresAt DateTime?
+  revokedAt DateTime?
+  maxUses   Int?
+  useCount  Int       @default(0)
+  createdAt DateTime  @default(now())
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId])
+  @@index([expiresAt])
+}
+
+model CampaignCharacter {
+  id                       String   @id @default(uuid())
+  campaignId               String
+  ownerId                  String
+  sourcePersonalCharacterId String?
+  name                     String
+  characterData            Json
+  rulesVersion             String?
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+  deletedAt                DateTime?
+  history                  CharacterHistory[]
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  owner    User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId])
+  @@index([ownerId])
+  @@index([updatedAt])
+}
+
+model CharacterHistory {
+  id                  String   @id @default(uuid())
+  campaignCharacterId String
+  userId              String
+  eventType           String
+  description         String
+  previousData        Json?
+  newData             Json?
+  createdAt           DateTime @default(now())
+
+  campaignCharacter CampaignCharacter @relation(fields: [campaignCharacterId], references: [id], onDelete: Cascade)
+  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([campaignCharacterId])
+  @@index([createdAt])
+}
+
+enum ActivityType {
+  CHAT
+  ROLL
+}
+
+enum ActivityVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+model Activity {
+  id         String            @id @default(uuid())
+  campaignId String
+  userId     String
+  characterId String?
+  type       ActivityType
+  visibility ActivityVisibility
+  content    Json
+  createdAt  DateTime          @default(now())
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId])
+  @@index([createdAt])
+}
