@@ -9,7 +9,7 @@ import { hashSessionToken, readCookie, SESSION_COOKIE_NAME } from "./auth/sessio
 import { rollCore } from "./rules/dice.js";
 import { createPrismaCampaignCharacterRepositories } from "./campaign-characters/prisma-repositories.js";
 
-const port = Number(process.env.PORT ?? 3001);
+const port = Number(process.env.PORT) || (process.env.NODE_ENV === "production" ? 10000 : 3001);
 const httpServer = createServer(app);
 const allowedOrigins = process.env.CLIENT_URL ? [process.env.CLIENT_URL] : ["http://localhost:5173"];
 const io = new Server(httpServer, {
@@ -193,6 +193,6 @@ io.on("connection", (socket) => {
   });
 });
 
-httpServer.listen(port, () => {
-  console.log(`Server listening on http://localhost:${port}`);
+httpServer.listen(port, "0.0.0.0", () => {
+  console.log(`Server listening on 0.0.0.0:${port}`);
 });

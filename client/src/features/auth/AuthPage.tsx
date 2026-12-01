@@ -1,5 +1,5 @@
 import { FormEvent, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 type AuthPageProps = {
   mode: "login" | "register";
@@ -12,6 +12,7 @@ export function AuthPage({ mode }: AuthPageProps) {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -30,7 +31,11 @@ export function AuthPage({ mode }: AuthPageProps) {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error?.message ?? "Authentication failed.");
-      navigate("/dashboard");
+      const from = (location.state as { from?: { pathname?: string; search?: string; hash?: string } } | null)?.from;
+      const destination = from?.pathname
+        ? `${from.pathname}${from.search ?? ""}${from.hash ?? ""}`
+        : "/dashboard";
+      navigate(destination, { replace: true });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Authentication failed.");
     } finally {
@@ -65,7 +70,9 @@ export function AuthPage({ mode }: AuthPageProps) {
         </form>
         <p className="auth-switch">
           {mode === "register" ? "Already have an account?" : "New to the platform?"}{" "}
-          <Link to={mode === "register" ? "/login" : "/register"}>{mode === "register" ? "Sign in" : "Create account"}</Link>
+          <Link to={mode === "register" ? "/login" : "/register"} state={location.state}>
+            {mode === "register" ? "Sign in" : "Create account"}
+          </Link>
         </p>
       </section>
     </main>

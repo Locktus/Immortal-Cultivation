@@ -121,6 +121,14 @@ Configure a Render web service using the repository.
 
 The build command and start command must match the actual project configuration.
 
+Because the build compiles TypeScript and bundles the frontend, install development dependencies during the build even when `NODE_ENV=production` is set:
+
+```text
+npm ci --include=dev && npm run build:production && npm run migrate:production
+```
+
+For a manually configured Render service, enter this as its **Build Command**. `npm ci --include=dev` installs the locked development dependencies needed by TypeScript and Vite; the service can still run with `NODE_ENV=production`.
+
 Ensure the server listens on the port provided by the hosting environment.
 
 The application should expose a health-check endpoint.

@@ -1,4 +1,5 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { AppShell } from "../components/layout/AppShell";
 import { PlaceholderPage } from "../components/shared/PlaceholderPage";
 import { AuthPage } from "../features/auth/AuthPage";
@@ -10,12 +11,65 @@ import { CampaignActivity } from "../features/campaigns/CampaignActivity";
 import { CharacterProgression } from "../features/characters/CharacterProgression";
 import { CampaignMembers, CampaignSettings } from "../features/campaigns/GmTools";
 
+type SessionStatus = "checking" | "authenticated" | "unauthenticated" | "error";
+
+function ProtectedApp() {
+  const [status, setStatus] = useState<SessionStatus>("checking");
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const location = useLocation();
+
+  useEffect(() => {
+    let active = true;
+
+    fetch("/api/auth/me")
+      .then((response) => {
+        if (response.status === 401) {
+          if (active) setStatus("unauthenticated");
+          return;
+        }
+        if (!response.ok) throw new Error(`Session check failed (HTTP ${response.status}).`);
+        if (active) setStatus("authenticated");
+      })
+      .catch((caught: unknown) => {
+        if (!active) return;
+        setError(caught instanceof Error ? caught.message : "Unable to verify your session.");
+        setStatus("error");
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [attempt]);
+
+  if (status === "checking") {
+    return <main className="page"><p role="status">Checking your session...</p></main>;
+  }
+  if (status === "unauthenticated") {
+    return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+  if (status === "error") {
+    return (
+      <main className="page">
+        <p className="form-error" role="alert">{error}</p>
+        <button className="secondary-button" type="button" onClick={() => {
+          setStatus("checking");
+          setError("");
+          setAttempt((current) => current + 1);
+        }}>Try again</button>
+      </main>
+    );
+  }
+
+  return <AppShell />;
+}
+
 export function AppRouter() {
   return (
     <Routes>
       <Route path="/login" element={<AuthPage mode="login" />} />
       <Route path="/register" element={<AuthPage mode="register" />} />
-      <Route element={<AppShell />}>
+      <Route element={<ProtectedApp />}>
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<PlaceholderPage title="Dashboard" description="Welcome to your cultivation command center. Campaigns and characters will appear here in later phases." />} />
         <Route path="/characters" element={<CharacterLibrary />} />

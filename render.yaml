@@ -3,7 +3,7 @@ services:
     name: immortal-cultivation
     runtime: node
     plan: starter
-    buildCommand: npm install && npm run build:production && npm run migrate:production
+    buildCommand: npm ci --include=dev && npm run build:production && npm run migrate:production
     startCommand: npm run start
     healthCheckPath: /api/health
     envVars:

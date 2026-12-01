@@ -77,6 +77,8 @@ button, a { font: inherit; }
   transition: 160ms ease;
 }
 
+.nav-action { width: 100%; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.nav-action:disabled { opacity: 0.6; cursor: wait; }
 .nav-link:hover { color: var(--cream); background: rgba(255, 255, 255, 0.035); }
 .nav-link-active { color: var(--gold-light); border-left-color: var(--gold); background: linear-gradient(90deg, rgba(200, 164, 90, 0.12), transparent); }
 

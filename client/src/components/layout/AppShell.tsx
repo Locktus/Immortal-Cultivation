@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 
 const mainLinks = [
   { to: "/dashboard", label: "Dashboard" },
@@ -12,7 +12,10 @@ const mainLinks = [
 
 export function AppShell() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
   const location = useLocation();
+  const navigate = useNavigate();
   const campaignMatch = location.pathname.match(/^\/campaigns\/([^/]+)/);
   const campaignId = campaignMatch?.[1];
   const campaignLinks = campaignId && !["new", "join"].includes(campaignId)
@@ -24,6 +27,22 @@ export function AppShell() {
         { to: `/campaigns/${campaignId}/settings`, label: "Settings" }
       ]
     : [];
+
+  async function signOut() {
+    setLoggingOut(true);
+    setLogoutError("");
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok && response.status !== 401) {
+        throw new Error(`Sign out failed (HTTP ${response.status}).`);
+      }
+      navigate("/login", { replace: true });
+    } catch (caught) {
+      setLogoutError(caught instanceof Error ? caught.message : "Unable to sign out.");
+    } finally {
+      setLoggingOut(false);
+    }
+  }
 
   return (
     <div className="app-shell">
@@ -40,6 +59,12 @@ export function AppShell() {
             </NavLink>
           ))}
         </nav>
+        <div className="sidebar-actions">
+          {logoutError && <p className="form-error" role="alert">{logoutError}</p>}
+          <button className="nav-link nav-action" type="button" onClick={() => void signOut()} disabled={loggingOut}>
+            {loggingOut ? "Signing out..." : "Sign out"}
+          </button>
+        </div>
         {campaignLinks.length > 0 && (
           <nav className="campaign-nav" aria-label="Campaign navigation">
             <p>Campaign</p>
