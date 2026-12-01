@@ -150,7 +150,7 @@ export function CampaignSettings() {
           <label className="checkbox-label"><input type="checkbox" checked={allowPrivate} onChange={(event) => setAllowPrivate(event.target.checked)} /> Allow players to make private rolls</label>
           {status && <p className="form-success" role="status">{status}</p>}
           {error && <p className="form-error" role="alert">{error}</p>}
-          <div className="button-row"><button className="primary-button" type="submit">Save Settings</button><button className="secondary-button" type="button" onClick={() => void createInvitation}>Generate Invitation</button><button className="danger-button" type="button" onClick={() => void archive}>Archive Campaign</button></div>
+          <div className="button-row"><button className="primary-button" type="submit">Save Settings</button><button className="secondary-button" type="button" onClick={() => void createInvitation()}>Generate Invitation</button><button className="danger-button" type="button" onClick={() => void archive()}>Archive Campaign</button></div>
         </form>
         {invitationCode && <div className="invitation-result"><strong>Invitation code</strong><code>{invitationCode}</code></div>}
       </section>

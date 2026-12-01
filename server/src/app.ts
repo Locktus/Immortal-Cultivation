@@ -96,13 +96,13 @@ const coreRollSchema = z.object({
 const campaignCharacterCreateSchema = z.object({
   name: z.string().trim().min(1).max(80),
   characterData: z.record(z.unknown()).optional().default({}),
-  rulesVersion: z.string().trim().max(30).optional()
+  rulesVersion: z.string().trim().max(60).optional()
 });
 
 const campaignCharacterUpdateSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   characterData: z.record(z.unknown()).optional(),
-  rulesVersion: z.string().trim().max(30).optional()
+  rulesVersion: z.string().trim().max(60).optional()
 }).refine((value) => Object.keys(value).length > 0);
 
 const progressionSchema = z.object({
@@ -119,13 +119,13 @@ const progressionSchema = z.object({
 const characterSchema = z.object({
   name: z.string().trim().min(1).max(80),
   characterData: z.record(z.unknown()).optional().default({}),
-  rulesVersion: z.string().trim().max(30).optional()
+  rulesVersion: z.string().trim().max(60).optional()
 });
 
 const characterUpdateSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   characterData: z.record(z.unknown()).optional(),
-  rulesVersion: z.string().trim().max(30).optional()
+  rulesVersion: z.string().trim().max(60).optional()
 }).refine((value) => Object.keys(value).length > 0, {
   message: "At least one character field is required."
 });

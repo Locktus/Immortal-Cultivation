@@ -404,6 +404,7 @@ describe("personal character library", () => {
 
     const created = await agent.post("/api/characters").send({
       name: "Unnamed Character",
+      rulesVersion: "codex-working-draft-source-extracted",
       characterData: {
         creation: {
           status: "DRAFT",
@@ -415,9 +416,11 @@ describe("personal character library", () => {
       }
     });
     expect(created.status).toBe(201);
+    expect(created.body.character.rulesVersion).toBe("codex-working-draft-source-extracted");
     const characterId = created.body.character.id;
 
     const updated = await agent.patch(`/api/characters/${characterId}`).send({
+      rulesVersion: "codex-working-draft-source-extracted",
       characterData: {
         creation: {
           status: "DRAFT",

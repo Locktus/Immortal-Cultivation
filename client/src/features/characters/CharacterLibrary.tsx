@@ -32,6 +32,7 @@ interface RuleOption {
 }
 
 interface CharacterCatalog {
+  rulesVersion: string;
   startingCP: number;
   freeStatPoints: number;
   freeTalentPoints: number;
@@ -132,7 +133,7 @@ function CharacterForm({ character }: { character?: Character }) {
       : [...new Set([...completedSteps, currentStep])];
     const payload = {
       name: name.trim() || "Unnamed Character",
-      rulesVersion: "codex-working-draft-source-extracted",
+      rulesVersion: catalog?.rulesVersion,
       characterData: {
         ...character?.characterData,
         creation: {
@@ -145,21 +146,26 @@ function CharacterForm({ character }: { character?: Character }) {
         }
       }
     };
-    const response = await fetch(savedId ? `/api/characters/${savedId}` : "/api/characters", {
-      method: savedId ? "PATCH" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
-    const data = await response.json();
-    if (!response.ok) {
-      setError(data.error?.fields?.join(" ") ?? data.error?.message ?? "Unable to save character.");
+    try {
+      const response = await fetch(savedId ? `/api/characters/${savedId}` : "/api/characters", {
+        method: savedId ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setError(data.error?.fields?.join(" ") ?? data.error?.message ?? "Unable to save character.");
+        return false;
+      }
+      setSavedId(data.character.id);
+      setCompletedSteps(nextCompleted);
+      setCurrentStep(nextStep);
+      if (!character && data.character.id) window.history.replaceState(null, "", `/characters/${data.character.id}`);
+      return true;
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to save character.");
       return false;
     }
-    setSavedId(data.character.id);
-    setCompletedSteps(nextCompleted);
-    setCurrentStep(nextStep);
-    if (!character && data.character.id) window.history.replaceState(null, "", `/characters/${data.character.id}`);
-    return true;
   }
 
   async function submit(event: FormEvent) {
@@ -183,6 +189,7 @@ function CharacterForm({ character }: { character?: Character }) {
           </li>
         ))}
       </ol>
+      {error && <p className="form-error" role="alert">{error}</p>}
       {currentStep === 0 && (
         <form className="form-stack" onSubmit={submit}>
           <label>Character Name<input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} required /></label>
@@ -263,7 +270,6 @@ function CharacterForm({ character }: { character?: Character }) {
           <h2>Review & Validation</h2>
           {preview && <><p><strong>Remaining CP:</strong> {preview.remainingCP}</p>{preview.derived && <p><strong>Derived:</strong> Stamina {preview.derived.stamina}; SE {preview.derived.spiritEnergy}; Soul track {preview.derived.soulTrack}; Physical Damage {preview.derived.physicalDamage}; Defense {preview.derived.defense}; Attack/Movement Speed {preview.derived.attackSpeed}/{preview.derived.movementSpeed}</p>}</>}
           {preview?.valid === false && <div className="form-error"><strong>Validation issues:</strong><ul>{preview.errors.map((item) => <li key={item}>{item}</li>)}</ul></div>}
-          {error && <p className="form-error" role="alert">{error}</p>}
           <div className="button-row"><button className="secondary-button" type="button" onClick={() => void saveDraft(7)}>Back</button><button className="primary-button" type="submit" disabled={!preview?.valid}>Create Character</button></div>
         </form>
       )}
