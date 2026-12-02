@@ -5,6 +5,7 @@ import { PlaceholderPage } from "../components/shared/PlaceholderPage";
 import { AuthPage } from "../features/auth/AuthPage";
 import { AccountSettings } from "../features/settings/AccountSettings";
 import { CharacterEditor, CharacterLibrary } from "../features/characters/CharacterLibrary";
+import { CharacterSheet } from "../features/characters/CharacterSheet";
 import { CampaignLibrary, CampaignOverview, CreateCampaign, JoinCampaign } from "../features/campaigns/CampaignLibrary";
 import { CampaignCharacters } from "../features/campaigns/CampaignCharacters";
 import { CampaignActivity } from "../features/campaigns/CampaignActivity";
@@ -74,6 +75,8 @@ export function AppRouter() {
         <Route path="/dashboard" element={<PlaceholderPage title="Dashboard" description="Welcome to your cultivation command center. Campaigns and characters will appear here in later phases." />} />
         <Route path="/characters" element={<CharacterLibrary />} />
         <Route path="/characters/new" element={<CharacterEditor />} />
+        <Route path="/characters/:characterId/sheet" element={<CharacterSheet />} />
+        <Route path="/characters/:characterId/edit" element={<CharacterEditor />} />
         <Route path="/characters/:characterId" element={<CharacterEditor />} />
         <Route path="/characters/:characterId/progression" element={<CharacterProgression />} />
         <Route path="/campaigns" element={<CampaignLibrary />} />

@@ -8,9 +8,56 @@ interface ActivityItem {
   characterId?: string | null;
   type: "CHAT" | "ROLL";
   visibility: "PUBLIC" | "PRIVATE";
-  content: { message?: string; stat?: string; total?: number; degree?: string; diceResults?: number[]; description?: string };
+  content: {
+    message?: string;
+    rollTypeId?: string;
+    stat?: string;
+    total?: number;
+    degree?: string;
+    diceResults?: number[];
+    description?: string;
+    attacker?: { name: string; basePowerLevel: number; combinedMultiplier: number; flatModifier: number; diceTotal: number; finalPowerLevel: number; dice: number[]; diceMode: string };
+    defender?: { name: string; basePowerLevel: number; combinedMultiplier: number; flatModifier: number; diceTotal: number; finalPowerLevel: number; dice: number[]; diceMode: string };
+    winner?: string;
+    marginPercent?: number;
+    severity?: string;
+    damage?: { target: string; dice: number[]; damageRank: number; total: number } | null;
+  };
   createdAt: string;
 }
+
+type RollMode = "CORE" | "COMBAT";
+type CombatCondition = "NORMAL" | "ADVANTAGE" | "PRESSURE";
+type CombatantSide = "attacker" | "defender";
+type ElementalFactor = "NONE" | "ADVANTAGE" | "DISADVANTAGE";
+
+interface CombatantForm {
+  name: string;
+  statRank: string;
+  realmBonus: string;
+  percentageBonus: string;
+  flatModifier: string;
+  otherMultiplier: string;
+  attackSpeedRank: string;
+  damageRank: string;
+  condition: CombatCondition;
+  elementalFactor: ElementalFactor;
+  techniqueCounter: boolean;
+}
+
+const TALENT_RANK_OPTIONS = [
+  ["0", "Inferior (+0)"],
+  ["1", "Average (+1)"],
+  ["2", "Superior (+2)"],
+  ["3", "Supreme (+3)"],
+  ["4", "Saint (+4)"],
+  ["5", "God (+5)"]
+];
+
+const initialCombatants: Record<CombatantSide, CombatantForm> = {
+  attacker: { name: "Your side", statRank: "3", realmBonus: "1", percentageBonus: "0", flatModifier: "0", otherMultiplier: "1", attackSpeedRank: "3", damageRank: "3", condition: "NORMAL", elementalFactor: "NONE", techniqueCounter: false },
+  defender: { name: "Opponent", statRank: "3", realmBonus: "1", percentageBonus: "0", flatModifier: "0", otherMultiplier: "1", attackSpeedRank: "3", damageRank: "3", condition: "NORMAL", elementalFactor: "NONE", techniqueCounter: false }
+};
 
 export function CampaignActivity() {
   const { campaignId } = useParams();
@@ -22,13 +69,19 @@ export function CampaignActivity() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [rollVisibility, setRollVisibility] = useState<"PUBLIC" | "PRIVATE">("PUBLIC");
+  const [rollMode, setRollMode] = useState<RollMode>("CORE");
   const [rollStat, setRollStat] = useState("strength");
   const [rollRank, setRollRank] = useState("2");
+  const [rollStatHalfRank, setRollStatHalfRank] = useState(false);
   const [realmBonus, setRealmBonus] = useState("1");
-  const [talentBonus, setTalentBonus] = useState("0");
+  const [talentRankBonus, setTalentRankBonus] = useState("0");
+  const [rollOtherModifier, setRollOtherModifier] = useState("0");
   const [dn, setDn] = useState("12");
   const [rollCondition, setRollCondition] = useState("NORMAL");
   const [rollDescription, setRollDescription] = useState("");
+  const [combatants, setCombatants] = useState(initialCombatants);
+  const [realmAdvantageSide, setRealmAdvantageSide] = useState<"NONE" | "ATTACKER" | "DEFENDER">("NONE");
+  const [realmGap, setRealmGap] = useState("0");
   const [characters, setCharacters] = useState<Array<{ id: string; name: string }>>([]);
   const [characterId, setCharacterId] = useState("");
 
@@ -75,6 +128,9 @@ export function CampaignActivity() {
     connection.on("chat:error", (payload: { message?: string }) => {
       setError(payload.message ?? "Chat is unavailable.");
     });
+    connection.on("roll:error", (payload: { message?: string }) => {
+      setError(payload.message ?? "Unable to process roll.");
+    });
     connection.on("connect_error", () => setError("Unable to connect to campaign chat."));
 
     return () => {
@@ -91,39 +147,124 @@ export function CampaignActivity() {
 
   function submitRoll() {
     if (!socket) return;
-    socket.emit("roll:submit", {
+    const shared = {
       campaignId,
       characterId: characterId || undefined,
-      stat: rollStat,
-      statRank: Number(rollRank),
-      statHalfRank: false,
-      realmBonus: Number(realmBonus),
-      talentBonus: Number(talentBonus),
-      otherModifier: 0,
-      difficultyNumber: Number(dn),
-      condition: rollCondition,
       description: rollDescription,
       visibility: rollVisibility
+    };
+    if (rollMode === "CORE") {
+      socket.emit("roll:submit", {
+        ...shared,
+        rollTypeId: "core-roll",
+        stat: rollStat,
+        statRank: Number(rollRank),
+        statHalfRank: rollStatHalfRank,
+        realmBonus: Number(realmBonus),
+        talentBonus: Number(talentRankBonus),
+        otherModifier: Number(rollOtherModifier),
+        difficultyNumber: Number(dn),
+        condition: rollCondition
+      });
+      return;
+    }
+
+    const sidePayload = (side: CombatantSide) => {
+      const form = combatants[side];
+      const multipliers = [
+        ...(form.elementalFactor === "ADVANTAGE" ? [1.2] : form.elementalFactor === "DISADVANTAGE" ? [0.8] : []),
+        ...(form.techniqueCounter ? [1.3] : []),
+        Number(form.otherMultiplier)
+      ];
+      return {
+        name: form.name,
+        statRank: Number(form.statRank),
+        realmBonus: Number(form.realmBonus),
+        percentageBonus: Number(form.percentageBonus),
+        multipliers,
+        flatModifier: Number(form.flatModifier),
+        attackSpeedRank: Number(form.attackSpeedRank),
+        damageRank: Number(form.damageRank),
+        condition: form.condition
+      };
+    };
+    socket.emit("roll:submit", {
+      ...shared,
+      rollTypeId: "combat-clash",
+      attacker: sidePayload("attacker"),
+      defender: sidePayload("defender"),
+      realmAdvantageSide,
+      realmGap: Number(realmGap)
     });
+  }
+
+  function updateCombatant(side: CombatantSide, field: keyof CombatantForm, value: string | boolean) {
+    setCombatants((current) => ({
+      ...current,
+      [side]: { ...current[side], [field]: value }
+    }));
+  }
+
+  function renderCombatant(side: CombatantSide) {
+    const form = combatants[side];
+    const label = side === "attacker" ? "Attacker" : "Defender";
+    return (
+      <fieldset className="combatant-fields">
+        <legend>{label}</legend>
+        <label>Name<input value={form.name} maxLength={80} onChange={(event) => updateCombatant(side, "name", event.target.value)} /></label>
+        <label>Relevant stat rank<input type="number" min="1" max="7" value={form.statRank} onChange={(event) => updateCombatant(side, "statRank", event.target.value)} /></label>
+        <label>Realm bonus<input type="number" min="1" max="28" value={form.realmBonus} onChange={(event) => updateCombatant(side, "realmBonus", event.target.value)} /></label>
+        <label>Combined percentage bonus<input type="number" min="0" max="100" value={form.percentageBonus} onChange={(event) => updateCombatant(side, "percentageBonus", event.target.value)} /></label>
+        <label>Body state factor<select value={form.otherMultiplier} onChange={(event) => updateCombatant(side, "otherMultiplier", event.target.value)}><option value="1">None</option><option value="1.2">Vital Energy ×1.2</option><option value="0.7">Hollowed ×0.7</option></select></label>
+        <label>Elemental factor<select value={form.elementalFactor} onChange={(event) => updateCombatant(side, "elementalFactor", event.target.value as ElementalFactor)}><option value="NONE">None</option><option value="ADVANTAGE">Advantage ×1.2</option><option value="DISADVANTAGE">Disadvantage ×0.8</option></select></label>
+        <label className="checkbox-label"><input type="checkbox" checked={form.techniqueCounter} onChange={(event) => updateCombatant(side, "techniqueCounter", event.target.checked)} />Technique counter ×1.3</label>
+        <label>Flat modifier<input type="number" min="-20" max="100" value={form.flatModifier} onChange={(event) => updateCombatant(side, "flatModifier", event.target.value)} /></label>
+        <label>Attack Speed rank<input type="number" min="1" max="20" value={form.attackSpeedRank} onChange={(event) => updateCombatant(side, "attackSpeedRank", event.target.value)} /></label>
+        <label>Damage rank<input type="number" min="1" max="20" value={form.damageRank} onChange={(event) => updateCombatant(side, "damageRank", event.target.value)} /></label>
+        <label>Condition<select value={form.condition} onChange={(event) => updateCombatant(side, "condition", event.target.value as CombatCondition)}><option value="NORMAL">Normal</option><option value="ADVANTAGE">Advantage</option><option value="PRESSURE">Pressure</option></select></label>
+      </fieldset>
+    );
   }
 
   return (
     <main className="page">
       <div className="page-heading"><p className="eyebrow">Campaign</p><h1>Chat & Rolls</h1></div>
       <section className="roll-panel">
-        <h2>Core Roll</h2>
+        <div className="roll-mode-tabs" aria-label="Roll type">
+          <button type="button" className={rollMode === "CORE" ? "activity-filter active" : "activity-filter"} onClick={() => setRollMode("CORE")}>Core Roll</button>
+          <button type="button" className={rollMode === "COMBAT" ? "activity-filter active" : "activity-filter"} onClick={() => setRollMode("COMBAT")}>Combat Exchange</button>
+        </div>
+        <h2>{rollMode === "CORE" ? "Core Roll" : "Power Level Clash"}</h2>
         <div className="roll-controls">
           <select aria-label="Campaign character" value={characterId} onChange={(event) => setCharacterId(event.target.value)}><option value="">No character</option>{characters.map((character) => <option key={character.id} value={character.id}>{character.name}</option>)}</select>
-          <select aria-label="Roll stat" value={rollStat} onChange={(event) => setRollStat(event.target.value)}><option value="strength">Strength</option><option value="agility">Agility</option><option value="willpower">Willpower</option></select>
-          <input aria-label="Stat rank" type="number" min="1" max="7" value={rollRank} onChange={(event) => setRollRank(event.target.value)} />
-          <input aria-label="Realm bonus" type="number" min="1" max="28" value={realmBonus} onChange={(event) => setRealmBonus(event.target.value)} />
-          <input aria-label="Talent bonus" type="number" min="0" max="16" value={talentBonus} onChange={(event) => setTalentBonus(event.target.value)} />
-          <input aria-label="Difficulty Number" type="number" min="1" max="100" value={dn} onChange={(event) => setDn(event.target.value)} />
-          <select aria-label="Roll condition" value={rollCondition} onChange={(event) => setRollCondition(event.target.value)}><option value="NORMAL">Normal</option><option value="ADVANTAGE">Advantage</option><option value="PRESSURE">Pressure</option></select>
           <select aria-label="Roll visibility" value={rollVisibility} onChange={(event) => setRollVisibility(event.target.value as "PUBLIC" | "PRIVATE")}><option value="PUBLIC">Public</option><option value="PRIVATE">Private</option></select>
         </div>
+        {rollMode === "CORE" ? <>
+          <div className="roll-controls roll-core-controls">
+            <select aria-label="Roll stat" value={rollStat} onChange={(event) => setRollStat(event.target.value)}><option value="strength">Strength</option><option value="agility">Agility</option><option value="willpower">Willpower</option></select>
+            <input aria-label="Stat rank" type="number" min="1" max="7" value={rollRank} onChange={(event) => setRollRank(event.target.value)} />
+            <label className="checkbox-label"><input type="checkbox" checked={rollStatHalfRank} onChange={(event) => setRollStatHalfRank(event.target.checked)} />Stat has a ½ rank</label>
+            <input aria-label="Realm bonus" type="number" min="1" max="28" value={realmBonus} onChange={(event) => setRealmBonus(event.target.value)} />
+            <select aria-label="Talent rank bonus" value={talentRankBonus} onChange={(event) => setTalentRankBonus(event.target.value)}>{TALENT_RANK_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+            <input aria-label="Difficulty Number" type="number" min="1" max="100" value={dn} onChange={(event) => setDn(event.target.value)} />
+            <input aria-label="Other modifier" type="number" min="-20" max="20" value={rollOtherModifier} onChange={(event) => setRollOtherModifier(event.target.value)} />
+            <select aria-label="Roll condition" value={rollCondition} onChange={(event) => setRollCondition(event.target.value)}><option value="NORMAL">Normal</option><option value="ADVANTAGE">Advantage</option><option value="PRESSURE">Pressure</option></select>
+          </div>
+          <p className="rules-note">Roll 1d20 + stat rank + half-rank (+1, when present) + realm bonus + applicable Talent rank bonus. Advantage keeps the higher of 2d20; Pressure keeps the lower.</p>
+        </> : <>
+          <p className="rules-note">Power Level = relevant stat rank × realm bonus, then percentage and other multipliers, flat modifiers, and the speed dice. Talents do not add to combat PL. Use Spirit Energy Control as the stat for spells and techniques; Defense does not reduce Stamina damage.</p>
+          <div className="combatant-grid">{renderCombatant("attacker")}{renderCombatant("defender")}</div>
+          <div className="roll-controls realm-gap-controls">
+            <select aria-label="Higher realm side" value={realmAdvantageSide} onChange={(event) => {
+              const side = event.target.value as "NONE" | "ATTACKER" | "DEFENDER";
+              setRealmAdvantageSide(side);
+              setRealmGap(side === "NONE" ? "0" : realmGap === "0" ? "1" : realmGap);
+            }}><option value="NONE">Same realm</option><option value="ATTACKER">Attacker is higher realm</option><option value="DEFENDER">Defender is higher realm</option></select>
+            <select aria-label="Major realm gap" value={realmGap} onChange={(event) => setRealmGap(event.target.value)} disabled={realmAdvantageSide === "NONE"}><option value="0">No realm gap</option><option value="1">One realm</option><option value="2">Two realms</option></select>
+          </div>
+        </>}
         <input className="roll-description" aria-label="Roll description" value={rollDescription} onChange={(event) => setRollDescription(event.target.value)} placeholder="Describe the roll" maxLength={500} />
-        <button className="primary-button" type="button" onClick={submitRoll}>Roll d20</button>
+        <button className="primary-button" type="button" onClick={submitRoll}>{rollMode === "CORE" ? "Roll d20" : "Resolve Exchange"}</button>
       </section>
       <section className="chat-panel">
         <div className="activity-filters" aria-label="Activity filters">
@@ -139,6 +280,13 @@ export function CampaignActivity() {
               <div><strong>{item.username}</strong>{item.visibility === "PRIVATE" && <span className="visibility-private">Private</span>}<time>{new Date(item.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time></div>
               {item.type === "CHAT" ? (
                 <p>{item.content.message}</p>
+              ) : item.content.rollTypeId === "combat-clash" ? (
+                <p><span className="roll-type">Combat</span>{item.content.description ? ` · ${item.content.description}` : ""}<br />
+                  {item.content.attacker?.name}: {item.content.attacker?.basePowerLevel} × {item.content.attacker?.combinedMultiplier.toFixed(2)} + {item.content.attacker?.flatModifier} + {item.content.attacker?.diceTotal} = {item.content.attacker?.finalPowerLevel.toFixed(1)} ({item.content.attacker?.diceMode}: {item.content.attacker?.dice.join(", ")})<br />
+                  {item.content.defender?.name}: {item.content.defender?.basePowerLevel} × {item.content.defender?.combinedMultiplier.toFixed(2)} + {item.content.defender?.flatModifier} + {item.content.defender?.diceTotal} = {item.content.defender?.finalPowerLevel.toFixed(1)} ({item.content.defender?.diceMode}: {item.content.defender?.dice.join(", ")})<br />
+                  {item.content.winner === "DRAW" ? "Draw" : `${item.content.winner === "ATTACKER" ? item.content.attacker?.name : item.content.defender?.name} wins`} · {item.content.severity} ({item.content.marginPercent?.toFixed(1)}% margin)
+                  {item.content.damage && <> · {item.content.damage.target === "DEFENDER" ? item.content.defender?.name : item.content.attacker?.name} takes {item.content.damage.total} damage ({item.content.damage.dice.join(" + ")} + rank {item.content.damage.damageRank})</>}
+                </p>
               ) : (
                 <p><span className="roll-type">Roll</span>{item.characterId ? ` · ${characters.find((character) => character.id === item.characterId)?.name ?? "Campaign character"}` : ""} {item.content.description ? `${item.content.description}: ` : ""}{item.content.stat} {item.content.total} - {item.content.degree} <small>(dice {item.content.diceResults?.join(", ")})</small></p>
               )}

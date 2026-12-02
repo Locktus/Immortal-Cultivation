@@ -69,4 +69,22 @@ describe("verified character creation calculations", () => {
     expect(result.remainingCP).toBe(-10);
     expect(result.errors).toContain("Character Points cannot go below zero.");
   });
+
+  it("rejects pooled stat and talent allocations above three and returns adjusted ranks", () => {
+    const result = calculateCharacterCreation({
+      ancestryIds: ["human"],
+      backgroundIds: ["civilian", "scholar"],
+      physiqueIds: ["spirit"],
+      statPoints: { strength: 3, agility: 3, willpower: 3 },
+      talentPoints: { cultivation: 3, comprehension: 1 },
+      path: "spirit",
+      cultivationChoice: "Mortal method",
+      spellChoice: "Spirit Bolt"
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.errors).toContain("The 3-point free Stat budget cannot be exceeded.");
+    expect(result.errors).toContain("The 3-point free Talent budget cannot be exceeded.");
+    expect(result.derived?.talents).toMatchObject({ cultivation: 4, comprehension: 1.5 });
+  });
 });

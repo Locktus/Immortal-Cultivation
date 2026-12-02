@@ -86,7 +86,7 @@ const coreRollSchema = z.object({
   statRank: z.number().int().min(1).max(7),
   statHalfRank: z.boolean().optional().default(false),
   realmBonus: z.number().int().min(1).max(28),
-  talentBonus: z.number().int().min(0).max(16),
+  talentBonus: z.number().int().min(0).max(5),
   otherModifier: z.number().int().min(-20).max(20).optional().default(0),
   difficultyNumber: z.number().int().min(1).max(100),
   condition: z.enum(["NORMAL", "ADVANTAGE", "PRESSURE"]).optional().default("NORMAL"),

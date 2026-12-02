@@ -35,6 +35,7 @@ export interface CharacterCreationValidation {
     soulDefense: number;
     soulStrength: number;
     soulTrack: number;
+    talents: Record<TalentName, number>;
   };
 }
 
@@ -61,7 +62,8 @@ export function calculateCharacterCreation(data: CharacterDraftData): CharacterC
 
   const statPoints = data.statPoints ?? { strength: 0, agility: 0, willpower: 0 };
   const statPointTotal = statPoints.strength + statPoints.agility + statPoints.willpower;
-  if (statPointTotal !== 3) errors.push("Exactly 3 free Stat Points must be allocated.");
+  if (statPointTotal > 3) errors.push("The 3-point free Stat budget cannot be exceeded.");
+  else if (statPointTotal !== 3) errors.push("Exactly 3 free Stat Points must be allocated.");
   for (const attribute of ["strength", "agility", "willpower"] as CoreAttribute[]) {
     if (!Number.isInteger(statPoints[attribute]) || statPoints[attribute] < 0) {
       errors.push(`${attribute} Stat Points must be a non-negative integer.`);
@@ -71,7 +73,8 @@ export function calculateCharacterCreation(data: CharacterDraftData): CharacterC
 
   const talentPoints = data.talentPoints ?? {};
   const talentPointTotal = Object.values(talentPoints).reduce((sum, points) => sum + (points ?? 0), 0);
-  if (talentPointTotal !== 3) errors.push("Exactly 3 free Talent Points must be allocated.");
+  if (talentPointTotal > 3) errors.push("The 3-point free Talent budget cannot be exceeded.");
+  else if (talentPointTotal !== 3) errors.push("Exactly 3 free Talent Points must be allocated.");
   for (const points of Object.values(talentPoints)) {
     if (!Number.isInteger(points) || points < 0) errors.push("Talent Points must be whole, non-negative values.");
   }
@@ -166,7 +169,8 @@ export function calculateCharacterCreation(data: CharacterDraftData): CharacterC
     spiritEnergyControl: willpowerRank,
     soulDefense: willpowerRank,
     soulStrength: willpowerRank,
-    soulTrack: willpowerRank * 10
+    soulTrack: willpowerRank * 10,
+    talents: talentValues
   };
 
   return {

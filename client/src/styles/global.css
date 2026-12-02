@@ -100,6 +100,15 @@ h1 { margin: 0; color: var(--cream); font-family: Georgia, "Times New Roman", se
   color: #c9c3b2;
   line-height: 1.7;
 }
+.campaign-import { min-height: 0; margin-bottom: 1.25rem; }
+.campaign-import h2, .sheet-section h2 { margin: 0 0 0.75rem; color: var(--gold-light); font-family: Georgia, serif; font-size: 1.2rem; }
+.campaign-import select { flex: 1; min-width: 180px; min-height: 44px; border: 1px solid var(--border); border-radius: 4px; padding: 0.55rem 0.75rem; background: var(--ink); color: var(--cream); }
+.character-sheet { display: grid; gap: 1.5rem; }
+.sheet-section + .sheet-section { padding-top: 1.25rem; border-top: 1px solid var(--border); }
+.sheet-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin: 0; }
+.sheet-grid div { min-width: 0; }
+.sheet-grid dt { color: var(--jade); font-size: 0.76rem; text-transform: uppercase; }
+.sheet-grid dd { margin: 0.25rem 0 0; color: var(--cream); overflow-wrap: anywhere; }
 
 .status-line { display: flex; align-items: center; gap: 0.55rem; margin-top: 2rem; color: var(--muted); font-size: 0.82rem; }
 .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #777; }
@@ -135,7 +144,7 @@ h1 { margin: 0; color: var(--cream); font-family: Georgia, "Times New Roman", se
 .character-card p { flex: 1; color: var(--muted); line-height: 1.55; }
 .character-name { color: var(--gold-light); font-family: Georgia, serif; font-size: 1.25rem; text-decoration: none; }
 .character-actions { display: flex; justify-content: space-between; gap: 0.5rem; }
-.character-actions button { min-height: 38px; border: 1px solid var(--border); border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; }
+.character-actions button, .character-actions a { display: inline-grid; place-items: center; min-height: 38px; padding: 0 0.6rem; border: 1px solid var(--border); border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; text-decoration: none; }
 .character-actions .danger-button { color: #d78b7f; }
 .empty-state { grid-column: 1 / -1; min-height: 180px; }
 .wizard-steps { display: grid; grid-template-columns: repeat(9, minmax(74px, 1fr)); gap: 0.35rem; margin: 0 0 1.5rem; padding: 0; list-style: none; overflow-x: auto; }
@@ -154,9 +163,13 @@ h1 { margin: 0; color: var(--cream); font-family: Georgia, "Times New Roman", se
 .option-card span { color: var(--gold-light); font-size: 0.78rem; }
 .option-card small { color: var(--muted); line-height: 1.5; }
 .rules-note { color: var(--muted); line-height: 1.6; }
+.budget-summary { display: flex; flex-wrap: wrap; gap: 0.35rem 0.6rem; margin: 0.75rem 0 1rem; padding: 0.75rem 1rem; border-left: 2px solid var(--jade); background: rgba(113, 150, 138, 0.08); color: var(--cream); }
+.budget-summary strong { color: var(--jade); }
 .allocation-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0.75rem; }
 .allocation-grid label { display: grid; gap: 0.4rem; }
 .allocation-grid input { min-height: 44px; border: 1px solid var(--border); border-radius: 4px; padding: 0.65rem; background: #171711; color: var(--cream); }
+.allocation-grid input[type="range"] { min-height: 24px; padding: 0; accent-color: var(--jade); }
+.allocation-grid output { color: var(--gold-light); font-size: 0.82rem; }
 .chat-panel { min-height: 420px; display: grid; grid-template-rows: minmax(300px, 1fr) auto; border: 1px solid var(--border); border-radius: 8px; background: rgba(32, 32, 25, 0.72); overflow: hidden; }
 .chat-messages { max-height: 58vh; overflow-y: auto; padding: 1rem; }
 .chat-message { padding: 0.75rem; border-bottom: 1px solid rgba(200, 164, 90, 0.12); }
@@ -170,9 +183,19 @@ h1 { margin: 0; color: var(--cream); font-family: Georgia, "Times New Roman", se
 .chat-form .primary-button { min-width: 88px; }
 .roll-panel { margin-bottom: 1rem; padding: 1rem; border: 1px solid var(--border); border-radius: 8px; background: rgba(32, 32, 25, 0.72); }
 .roll-panel h2 { margin: 0 0 0.75rem; color: var(--gold-light); font-family: Georgia, serif; }
+.roll-mode-tabs { display: flex; gap: 0.4rem; margin-bottom: 1rem; }
+.roll-mode-tabs .activity-filter { padding: 0 0.8rem; }
 .roll-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.5rem; }
 .roll-controls select, .roll-controls input, .roll-description { min-height: 42px; border: 1px solid var(--border); border-radius: 4px; padding: 0.55rem; background: #171711; color: var(--cream); }
 .roll-description { width: 100%; margin: 0.75rem 0; }
+.roll-core-controls { margin-top: 0.65rem; }
+.combatant-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; margin: 1rem 0; }
+.combatant-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; min-width: 0; margin: 0; padding: 0.85rem; border: 1px solid var(--border); border-radius: 4px; }
+.combatant-fields legend { padding: 0 0.4rem; color: var(--gold-light); font-family: Georgia, serif; }
+.combatant-fields label { display: grid; gap: 0.3rem; min-width: 0; color: var(--muted); font-size: 0.76rem; }
+.combatant-fields input, .combatant-fields select { width: 100%; min-width: 0; min-height: 38px; border: 1px solid var(--border); border-radius: 4px; padding: 0.4rem; background: var(--ink); color: var(--cream); }
+.combatant-fields .checkbox-label { grid-column: 1 / -1; }
+.realm-gap-controls { margin-bottom: 0.5rem; }
 .chat-panel { grid-template-rows: auto minmax(300px, 1fr) auto; }
 .member-list { display: grid; gap: 0.75rem; }
 .member-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem; border: 1px solid var(--border); border-radius: 6px; background: rgba(32, 32, 25, 0.72); }
@@ -197,6 +220,7 @@ h1 { margin: 0; color: var(--cream); font-family: Georgia, "Times New Roman", se
   .library-heading { align-items: start; flex-direction: column; }
   .library-create { width: 100%; }
   .library-controls { grid-template-columns: 1fr; }
+  .combatant-grid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 760px) {

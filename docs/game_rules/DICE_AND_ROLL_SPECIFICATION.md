@@ -3,7 +3,7 @@
 
 **Document:** Dice and Roll Specification  
 **Version:** 1.0  
-**Status:** Framework — Requires Core Rulebook Verification
+**Status:** Core Rulebook rules verified for Core Rolls and Power Level combat
 
 ---
 
@@ -52,22 +52,31 @@ For each roll type, document:
 
 Do not create roll types based on assumptions.
 
-# 4. CORE ROLL RULES
+# 4. VERIFIED CORE ROLL RULES
 
-Before implementing the roll engine, extract the exact Core Roll rules.
-
-Record:
+Source: *Immortal Cultivation Core Rulebook*, Chapters 2 and 4.
 
 | Item | Verified value |
 |---|---|
-| Base dice | To be verified |
-| Attribute interaction | To be verified |
-| Modifier handling | To be verified |
-| Success condition | To be verified |
-| Critical results | To be verified |
-| Special cases | To be verified |
-| Rounding rules | To be verified |
-| Source reference | Core Rulebook |
+| Base dice | 1d20 |
+| Modifier | Stat Rank +1 for a half-rank marker + Realm Bonus + applicable Talent bonus + other approved modifiers |
+| Talent bonus | Inferior +0, Average +1, Superior +2, Supreme +3, Saint +4, God +5 |
+| Success condition | Meet or exceed the Difficulty Number |
+| Degrees | Fail by 5+: Complication; fail by 1–4: Simple Failure; exact: Narrow Success; exceed by 1–4: Clean Success; 5–9: Strong Success; 10+: Exceptional |
+| Advantage / Pressure | Roll 2d20 and keep higher / lower, respectively |
+| Source reference | Core Rulebook, Chapters 2 and 4 |
+
+Talent bonuses are not added to combat Power Level. The server generates dice and computes results; the client cannot provide dice values or final totals.
+
+## Power Level Combat
+
+Source: *Immortal Cultivation Core Rulebook*, Chapter 12 and Appendix A.
+
+Each side computes Base PL as the relevant Stat Rank multiplied by Realm Bonus. Apply pooled percentage bonuses, then multiplicative factors, then flat modifiers, then the speed-based dice. The higher Final PL wins. Talents are not added to PL.
+
+Attack Speed rank advantage sets each side's dice: no advantage is 1d20 each; one rank gives the faster side 2d20 keep higher; two ranks gives the faster side 2d20 add; three or more gives the faster side 2d20 add and the slower side 2d20 keep lower. Advantage moves one step up the ladder and Pressure one step down. Each major realm above the opponent adds 2 effective Attack Speed ranks. Realm suppression multiplies the lower-realm side's PL by 0.7 for a one-realm gap or 0.5 for a two-realm gap.
+
+Margin percentage is `(winner Final PL - loser Final PL) / loser Final PL * 100`. Damage is based on severity: 1–10% is `1d6 + damage rank`, 11–30% is `2d8 + damage rank`, 31–60% is `3d10 + damage rank`, and 61% or more is `4d12 + damage rank`. Physical attacks use Physical Damage rank; spells and techniques use Spirit Energy Control rank. Defense does not reduce this Stamina damage.
 
 These fields must be completed before the authoritative roll engine is approved.
 

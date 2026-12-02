@@ -1,13 +1,42 @@
 import { createServer } from "node:http";
 import { Server } from "socket.io";
+import { z } from "zod";
 import { PrismaClient } from "@prisma/client";
 import { app } from "./app.js";
 import { createPrismaAuthRepositories } from "./auth/prisma-repositories.js";
 import { createPrismaCampaignRepositories } from "./campaigns/prisma-repositories.js";
 import { createPrismaActivityRepositories } from "./activity/prisma-repositories.js";
 import { hashSessionToken, readCookie, SESSION_COOKIE_NAME } from "./auth/session.js";
-import { rollCore } from "./rules/dice.js";
+import { rollCore, rollPowerLevelClash } from "./rules/dice.js";
 import { createPrismaCampaignCharacterRepositories } from "./campaign-characters/prisma-repositories.js";
+
+const combatSideSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  statRank: z.number().int().min(1).max(7),
+  realmBonus: z.number().int().min(1).max(28),
+  percentageBonus: z.number().min(0).max(100),
+  multipliers: z.array(z.number().refine((value) => [0.7, 0.8, 1, 1.2, 1.3].includes(value))).max(4),
+  flatModifier: z.number().int().min(-20).max(100),
+  attackSpeedRank: z.number().int().min(1).max(20),
+  damageRank: z.number().int().min(1).max(20),
+  condition: z.enum(["NORMAL", "ADVANTAGE", "PRESSURE"])
+});
+
+const combatRollSchema = z.object({
+  rollTypeId: z.literal("combat-clash"),
+  campaignId: z.string().uuid(),
+  characterId: z.string().uuid().optional(),
+  description: z.string().trim().max(500).optional(),
+  visibility: z.enum(["PUBLIC", "PRIVATE"]),
+  attacker: combatSideSchema,
+  defender: combatSideSchema,
+  realmAdvantageSide: z.enum(["NONE", "ATTACKER", "DEFENDER"]),
+  realmGap: z.number().int().min(0).max(2)
+}).superRefine((request, context) => {
+  if ((request.realmAdvantageSide === "NONE") !== (request.realmGap === 0)) {
+    context.addIssue({ code: "custom", message: "Choose a realm gap only when one side has the higher realm." });
+  }
+});
 
 const port = Number(process.env.PORT) || (process.env.NODE_ENV === "production" ? 10000 : 3001);
 const httpServer = createServer(app);
@@ -93,6 +122,7 @@ io.on("connection", (socket) => {
   });
 
   socket.on("roll:submit", async (payload: {
+    rollTypeId?: unknown;
     campaignId?: unknown;
     characterId?: unknown;
     stat?: unknown;
@@ -105,23 +135,34 @@ io.on("connection", (socket) => {
     condition?: unknown;
     description?: unknown;
     visibility?: unknown;
+    attacker?: unknown;
+    defender?: unknown;
+    realmAdvantageSide?: unknown;
+    realmGap?: unknown;
   }) => {
     if (!socket.data.authenticated || socket.data.campaignId !== payload?.campaignId) {
       socket.emit("roll:error", { code: "FORBIDDEN", message: "Join the campaign room before rolling." });
       return;
     }
-    if (typeof payload.stat !== "string" ||
+    const parsedCombatRoll = payload.rollTypeId === "combat-clash" ? combatRollSchema.safeParse(payload) : undefined;
+    if (payload.rollTypeId === "combat-clash" && !parsedCombatRoll?.success) {
+      socket.emit("roll:error", { code: "VALIDATION_ERROR", message: "Invalid combat roll request." });
+      return;
+    }
+    if (payload.rollTypeId !== "combat-clash" && (
+        (payload.rollTypeId !== undefined && payload.rollTypeId !== "core-roll") ||
+        typeof payload.stat !== "string" ||
         !["strength", "agility", "willpower"].includes(payload.stat) ||
         typeof payload.statRank !== "number" ||
         payload.statRank < 1 || payload.statRank > 7 ||
         typeof payload.realmBonus !== "number" ||
         payload.realmBonus < 1 || payload.realmBonus > 28 ||
         typeof payload.talentBonus !== "number" ||
-        payload.talentBonus < 0 || payload.talentBonus > 16 ||
+        payload.talentBonus < 0 || payload.talentBonus > 5 ||
         typeof payload.difficultyNumber !== "number" ||
         payload.difficultyNumber < 1 || payload.difficultyNumber > 100 ||
         !["NORMAL", "ADVANTAGE", "PRESSURE"].includes(payload.condition as string) ||
-        !["PUBLIC", "PRIVATE"].includes(payload.visibility as string)) {
+        !["PUBLIC", "PRIVATE"].includes(payload.visibility as string))) {
       socket.emit("roll:error", { code: "VALIDATION_ERROR", message: "Invalid roll request." });
       return;
     }
@@ -150,30 +191,50 @@ io.on("connection", (socket) => {
         return;
       }
     }
-    const result = rollCore({
-      statRank: payload.statRank,
-      statHalfRank: payload.statHalfRank === true,
-      realmBonus: payload.realmBonus,
-      talentBonus: payload.talentBonus,
-      otherModifier: typeof payload.otherModifier === "number" ? payload.otherModifier : 0,
-      difficultyNumber: payload.difficultyNumber,
-      condition: payload.condition as "NORMAL" | "ADVANTAGE" | "PRESSURE",
-      description: typeof payload.description === "string" ? payload.description : undefined
-    });
+    let content: Record<string, unknown>;
+    if (parsedCombatRoll?.success) {
+      const request = parsedCombatRoll.data;
+      const result = rollPowerLevelClash(request);
+      content = {
+        rollTypeId: "combat-clash",
+        description: request.description ?? null,
+        attacker: result.attacker,
+        defender: result.defender,
+        winner: result.winner,
+        marginPercent: result.marginPercent,
+        severity: result.severity,
+        damage: result.damage ?? null,
+        rulesVersion: "core-rulebook-final"
+      };
+    } else {
+      const result = rollCore({
+        statRank: payload.statRank as number,
+        statHalfRank: payload.statHalfRank === true,
+        realmBonus: payload.realmBonus as number,
+        talentBonus: payload.talentBonus as number,
+        otherModifier: typeof payload.otherModifier === "number" ? payload.otherModifier : 0,
+        difficultyNumber: payload.difficultyNumber as number,
+        condition: payload.condition as "NORMAL" | "ADVANTAGE" | "PRESSURE",
+        description: typeof payload.description === "string" ? payload.description : undefined
+      });
+      content = {
+        rollTypeId: "core-roll",
+        description: typeof payload.description === "string" ? payload.description : null,
+        stat: payload.stat,
+        modifiers: { statRank: payload.statRank, statHalfRank: payload.statHalfRank === true, realmBonus: payload.realmBonus, talentBonus: payload.talentBonus, otherModifier: typeof payload.otherModifier === "number" ? payload.otherModifier : 0 },
+        condition: payload.condition,
+        diceResults: result.dice,
+        keptDie: result.keptDie,
+        finalModifier: result.modifier,
+        total: result.total,
+        difficultyNumber: result.difficultyNumber,
+        margin: result.margin,
+        degree: result.degree,
+        rulesVersion: "core-rulebook-final"
+      };
+    }
     const record = await activityRepositories.createRoll(campaignId, user.id, user.username, typeof payload.characterId === "string" ? payload.characterId : null, payload.visibility as "PUBLIC" | "PRIVATE", {
-      rollTypeId: "core-roll",
-      description: typeof payload.description === "string" ? payload.description : null,
-      stat: payload.stat,
-      modifiers: { statRank: payload.statRank, statHalfRank: payload.statHalfRank === true, realmBonus: payload.realmBonus, talentBonus: payload.talentBonus, otherModifier: typeof payload.otherModifier === "number" ? payload.otherModifier : 0 },
-      condition: payload.condition,
-      diceResults: result.dice,
-      keptDie: result.keptDie,
-      finalModifier: result.modifier,
-      total: result.total,
-      difficultyNumber: result.difficultyNumber,
-      margin: result.margin,
-      degree: result.degree,
-      rulesVersion: "core-rulebook-final"
+      ...content
     });
     const event = {
       id: record.id,

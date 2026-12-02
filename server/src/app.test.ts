@@ -683,6 +683,16 @@ describe("campaign dice rolls", () => {
       visibility: "PUBLIC"
     });
     expect(invalid.status).toBe(400);
+    const invalidTalentBonus = await agent.post(`/api/campaigns/${campaign.id}/rolls`).send({
+      rollTypeId: "core-roll",
+      stat: "willpower",
+      statRank: 3,
+      realmBonus: 1,
+      talentBonus: 6,
+      difficultyNumber: 12,
+      visibility: "PUBLIC"
+    });
+    expect(invalidTalentBonus.status).toBe(400);
     expect((await request(app).post(`/api/campaigns/${campaign.id}/rolls`).send({})).status).toBe(401);
   });
 });
