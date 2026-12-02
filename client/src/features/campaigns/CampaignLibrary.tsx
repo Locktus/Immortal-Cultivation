@@ -46,6 +46,7 @@ export function CreateCampaign() {
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [allowPlayerPrivateRolls, setAllowPlayerPrivateRolls] = useState(false);
   const [error, setError] = useState("");
 
   async function submit(event: FormEvent) {
@@ -54,7 +55,7 @@ export function CreateCampaign() {
     const response = await fetch("/api/campaigns", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, description })
+      body: JSON.stringify({ name, description, allowPlayerPrivateRolls })
     });
     const data = await response.json();
     if (!response.ok) { setError(data.error?.message ?? "Unable to create campaign."); return; }
@@ -68,6 +69,7 @@ export function CreateCampaign() {
         <form className="form-stack" onSubmit={submit}>
           <label>Campaign Name<input value={name} onChange={(event) => setName(event.target.value)} minLength={1} maxLength={100} required /></label>
           <label>Description<textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} rows={5} /></label>
+          <label className="checkbox-label"><input type="checkbox" checked={allowPlayerPrivateRolls} onChange={(event) => setAllowPlayerPrivateRolls(event.target.checked)} />Allow players to make private rolls</label>
           {error && <p className="form-error" role="alert">{error}</p>}
           <div className="button-row"><button className="primary-button" type="submit">Create Campaign</button><Link className="secondary-button" to="/campaigns">Cancel</Link></div>
         </form>

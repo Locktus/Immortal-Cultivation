@@ -48,11 +48,11 @@ function optionNames(value: unknown, options: RuleOption[]) {
 
 function talentRank(value: number) {
   const rank = Math.min(Math.floor(value), TALENT_RANKS.length - 1);
-  return `${TALENT_RANKS[rank]}${value % 1 ? " (+½)" : ""}`;
+  return `${TALENT_RANKS[rank]}${value % 1 ? " (+ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â½)" : ""}`;
 }
 
 function attributeRank(value: number) {
-  return `${Math.floor(value)}${value % 1 ? "½" : ""}`;
+  return `${Math.floor(value)}${value % 1 ? "ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â½" : ""}`;
 }
 
 export function CharacterSheet() {
@@ -112,6 +112,12 @@ export function CharacterSheet() {
   const identity = asRecord(creation?.identity);
   const draft = asRecord(creation?.draft);
   const derived = preview?.derived;
+  const progression = asRecord(character?.characterData.progression);
+  const combatState = asRecord(character?.characterData.combatState);
+  const realm = asRecord(character?.characterData.realm);
+  const wealth = asRecord(character?.characterData.wealth);
+  const rulesVersion = (character as { rulesVersion?: string | null } | undefined)?.rulesVersion;
+  const d = derived as Record<string, unknown> | undefined;
 
   return (
     <main className="page">
@@ -156,6 +162,42 @@ export function CharacterSheet() {
             <dl className="sheet-grid">
               {Object.entries(TALENT_LABELS).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{talentRank(derived?.talents?.[key] ?? 0)}</dd></div>)}
             </dl>
+          </section>
+          <section className="sheet-section">
+            <h2>Progression</h2>
+            <dl className="sheet-grid">
+              <div><dt>Insight</dt><dd>{String(progression?.insight ?? 0)}</dd></div>
+              <div><dt>XP</dt><dd>{String(progression?.xp ?? 0)}</dd></div>
+              <div><dt>Stage</dt><dd>{String(progression?.stage || "Not set")}</dd></div>
+              <div><dt>Stage XP progress</dt><dd>{String(progression?.stageXPProgress ?? 0)}</dd></div>
+              <div><dt>Spirit DCR</dt><dd>{String(progression?.spiritDCR ?? "Unavailable")}</dd></div>
+              <div><dt>Body DCR</dt><dd>{String(progression?.bodyDCR ?? "Unavailable")}</dd></div>
+              <div><dt>Vital Energy</dt><dd>{String(progression?.vitalityEnergy ?? "Unavailable")}</dd></div>
+            </dl>
+          </section>
+          <section className="sheet-section">
+            <h2>Realm</h2>
+            <dl className="sheet-grid">
+              <div><dt>Realm Bonus</dt><dd>{String(d?.realmBonus ?? realm?.realmBonus ?? "Unavailable")}</dd></div>
+              <div><dt>Path</dt><dd>{draft?.path === "body" ? "Body" : "Spirit"}</dd></div>
+              <div><dt>Realm</dt><dd>{String(asRecord(realm?.spirit)?.realm ?? realm?.realm ?? realm?.stage ?? "Not set")}</dd></div>
+              <div><dt>Stage</dt><dd>{String(asRecord(realm?.spirit)?.stage ?? "Not set")}</dd></div>
+              <div><dt>Rules version</dt><dd>{String(rulesVersion ?? "Unknown")}</dd></div>
+            </dl>
+          </section>
+          <section className="sheet-section">
+            <h2>Combat state</h2>
+            <dl className="sheet-grid">
+              <div><dt>Stamina</dt><dd>{String(combatState?.currentStamina ?? combatState?.stamina ?? "Ã¢â‚¬â€")} / {String(combatState?.maxStamina ?? derived?.stamina ?? "Ã¢â‚¬â€")}</dd></div>
+              <div><dt>Spirit Energy</dt><dd>{String(combatState?.currentSE ?? combatState?.se ?? "Ã¢â‚¬â€")} / {String(combatState?.maxSE ?? derived?.spiritEnergy ?? "Ã¢â‚¬â€")}</dd></div>
+              <div><dt>Soul</dt><dd>{String(combatState?.currentSoul ?? "Ã¢â‚¬â€")} / {String(combatState?.maxSoul ?? derived?.soulTrack ?? "Ã¢â‚¬â€")}</dd></div>
+              <div><dt>Vital charges</dt><dd>{String(combatState?.vital ?? combatState?.vitalEnergy ?? progression?.vitalityEnergy ?? "Ã¢â‚¬â€")}</dd></div>
+            </dl>
+          </section>
+          <section className="sheet-section">
+            <h2>Conditions & claims</h2>
+            <p>{Array.isArray(character?.characterData.conditions) ? (character.characterData.conditions as unknown[]).map((c) => typeof c === "string" ? c : String(asRecord(c)?.name ?? "")).filter(Boolean).join(", ") || "None" : "None"}</p>
+            <p className="rules-note">Claims: {Array.isArray((d as { claims?: unknown[] } | undefined)?.claims) ? ((d as { claims: unknown[] }).claims.length) : 0} recorded; fiction-first.</p>
           </section>
         </section>
       )}

@@ -34,7 +34,7 @@ export interface CampaignInvitationRecord {
 }
 
 export interface CampaignRepositories {
-  create(ownerId: string, input: { name: string; description: string }): Promise<CampaignRecord>;
+  create(ownerId: string, input: { name: string; description: string; allowPlayerPrivateRolls?: boolean }): Promise<CampaignRecord>;
   list(userId: string): Promise<CampaignRecord[]>;
   findById(campaignId: string): Promise<CampaignRecord | null>;
   update(campaignId: string, input: { name?: string; description?: string; gmNotes?: string; allowPlayerPrivateRolls?: boolean }): Promise<CampaignRecord | null>;

@@ -3,7 +3,7 @@
 
 **Document:** Game Rules Data Specification  
 **Version:** 1.0  
-**Status:** Framework — Requires Rules Verification  
+**Status:** Framework - Requires Rules Verification; **`CONFLICT_REGISTER.md` records source conflicts; nothing invented**  
 **Purpose:** Define how tabletop mechanics are represented in software.
 
 ---
@@ -406,8 +406,15 @@ Use the following status labels:
 - IMPLEMENTED
 - TESTED
 - APPROVED
+- UNRESOLVED (Phase 0 C-p0.21; conflicting/unclear; flag; not invented)
+- GM RULING
+- HOUSE RULE
+- PLACEHOLDER (clearly marked; cannot be mistaken for official)
+- PENDING RULE APPROVAL
 
 A rule is not ready for production merely because it has been implemented.
+
+Source conflicts are recorded in `CONFLICT_REGISTER.md`. `rulesStatus` in code uses `NOT_REVIEWED` / `SOURCE_IDENTIFIED` / `RULE_EXTRACTED` (shared `CharacterRulesStatus`); `PENDING_RULE_APPROVAL` + `COMPLETE` for creation `status`.
 
 # 21. FINAL REQUIREMENT
 

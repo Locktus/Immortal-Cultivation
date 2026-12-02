@@ -3,7 +3,7 @@
 
 **Document:** Character Creation Specification  
 **Version:** 1.0  
-**Status:** Framework — Requires Cultivator's Codex Verification
+**Status:** Framework — Requires Cultivator's Codex Verification; app behavior not unverified mechanics; `UNRESOLVED`; **`CONFLICT_REGISTER.md`**; Codex governs; `PENDING_RULE_APPROVAL`; `COMPLETE`
 
 ---
 

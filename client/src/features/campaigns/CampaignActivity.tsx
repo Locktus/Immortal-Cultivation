@@ -19,8 +19,10 @@ interface ActivityItem {
     attacker?: { name: string; basePowerLevel: number; combinedMultiplier: number; flatModifier: number; diceTotal: number; finalPowerLevel: number; dice: number[]; diceMode: string };
     defender?: { name: string; basePowerLevel: number; combinedMultiplier: number; flatModifier: number; diceTotal: number; finalPowerLevel: number; dice: number[]; diceMode: string };
     winner?: string;
-    marginPercent?: number;
+    marginPercent?: number | null;
     severity?: string;
+    complication?: boolean;
+    requiresGmRuling?: boolean;
     damage?: { target: string; dice: number[]; damageRank: number; total: number } | null;
   };
   createdAt: string;
@@ -34,8 +36,10 @@ type ElementalFactor = "NONE" | "ADVANTAGE" | "DISADVANTAGE";
 interface CombatantForm {
   name: string;
   statRank: string;
+  statOverflow: string;
   realmBonus: string;
-  percentageBonus: string;
+  comboAllies: string;
+  environmentalBonus: string;
   flatModifier: string;
   otherMultiplier: string;
   attackSpeedRank: string;
@@ -43,21 +47,25 @@ interface CombatantForm {
   condition: CombatCondition;
   elementalFactor: ElementalFactor;
   techniqueCounter: boolean;
+  advantageSources: string;
+  pressureSources: string;
 }
 
-const TALENT_RANK_OPTIONS = [
-  ["0", "Inferior (+0)"],
-  ["1", "Average (+1)"],
-  ["2", "Superior (+2)"],
-  ["3", "Supreme (+3)"],
-  ["4", "Saint (+4)"],
-  ["5", "God (+5)"]
-];
+const TALENT_ROLL_BONUS = [0, 1, 2, 3, 5, 8] as const;
+const TALENT_RANKS = ["Inferior", "Average", "Superior", "Supreme", "Saint", "God"] as const;
+const TALENT_RANK_OPTIONS = TALENT_RANKS.map((rank, index) => [
+  String(TALENT_ROLL_BONUS[index]),
+  `${rank} (+${TALENT_ROLL_BONUS[index]})`
+]);
 
 const initialCombatants: Record<CombatantSide, CombatantForm> = {
-  attacker: { name: "Your side", statRank: "3", realmBonus: "1", percentageBonus: "0", flatModifier: "0", otherMultiplier: "1", attackSpeedRank: "3", damageRank: "3", condition: "NORMAL", elementalFactor: "NONE", techniqueCounter: false },
-  defender: { name: "Opponent", statRank: "3", realmBonus: "1", percentageBonus: "0", flatModifier: "0", otherMultiplier: "1", attackSpeedRank: "3", damageRank: "3", condition: "NORMAL", elementalFactor: "NONE", techniqueCounter: false }
+  attacker: { name: "Your side", statRank: "3", statOverflow: "0", realmBonus: "1", comboAllies: "0", environmentalBonus: "0", flatModifier: "0", otherMultiplier: "1", attackSpeedRank: "3", damageRank: "3", condition: "NORMAL", elementalFactor: "NONE", techniqueCounter: false, advantageSources: "", pressureSources: "" },
+  defender: { name: "Opponent", statRank: "3", statOverflow: "0", realmBonus: "1", comboAllies: "0", environmentalBonus: "0", flatModifier: "0", otherMultiplier: "1", attackSpeedRank: "3", damageRank: "3", condition: "NORMAL", elementalFactor: "NONE", techniqueCounter: false, advantageSources: "", pressureSources: "" }
 };
+
+function parseSources(value: string) {
+  return value.split(",").map((item) => item.trim()).filter(Boolean);
+}
 
 export function CampaignActivity() {
   const { campaignId } = useParams();
@@ -72,9 +80,11 @@ export function CampaignActivity() {
   const [rollMode, setRollMode] = useState<RollMode>("CORE");
   const [rollStat, setRollStat] = useState("strength");
   const [rollRank, setRollRank] = useState("2");
+  const [rollOverflow, setRollOverflow] = useState("0");
   const [rollStatHalfRank, setRollStatHalfRank] = useState(false);
   const [realmBonus, setRealmBonus] = useState("1");
   const [talentRankBonus, setTalentRankBonus] = useState("0");
+  const [rollTalentHalfRank, setRollTalentHalfRank] = useState(false);
   const [rollOtherModifier, setRollOtherModifier] = useState("0");
   const [dn, setDn] = useState("12");
   const [rollCondition, setRollCondition] = useState("NORMAL");
@@ -159,9 +169,11 @@ export function CampaignActivity() {
         rollTypeId: "core-roll",
         stat: rollStat,
         statRank: Number(rollRank),
+        statOverflow: Number(rollOverflow),
         statHalfRank: rollStatHalfRank,
         realmBonus: Number(realmBonus),
         talentBonus: Number(talentRankBonus),
+        talentHalfRank: rollTalentHalfRank,
         otherModifier: Number(rollOtherModifier),
         difficultyNumber: Number(dn),
         condition: rollCondition
@@ -171,21 +183,29 @@ export function CampaignActivity() {
 
     const sidePayload = (side: CombatantSide) => {
       const form = combatants[side];
+      const percentageBonuses = [
+        ...(Number(form.comboAllies) > 0 ? [{ source: "Combo Synergy", percent: Number(form.comboAllies) * 10 }] : []),
+        ...(Number(form.environmentalBonus) > 0 ? [{ source: "Environmental Resonance", percent: Number(form.environmentalBonus) }] : [])
+      ];
       const multipliers = [
-        ...(form.elementalFactor === "ADVANTAGE" ? [1.2] : form.elementalFactor === "DISADVANTAGE" ? [0.8] : []),
-        ...(form.techniqueCounter ? [1.3] : []),
-        Number(form.otherMultiplier)
+        ...(form.otherMultiplier === "1.2" ? [{ source: "Vital Energy", multiplier: 1.2 }] : form.otherMultiplier === "0.7" ? [{ source: "Hollowed", multiplier: 0.7 }] : []),
+        ...(form.elementalFactor === "ADVANTAGE" ? [{ source: "Elemental Advantage", multiplier: 1.2 }] : form.elementalFactor === "DISADVANTAGE" ? [{ source: "Elemental Disadvantage", multiplier: 0.8 }] : []),
+        ...(form.techniqueCounter ? [{ source: "Technique Counter", multiplier: 1.3 }] : []),
+        { source: "Identity", multiplier: 1 }
       ];
       return {
         name: form.name,
         statRank: Number(form.statRank),
+        statOverflow: Number(form.statOverflow),
         realmBonus: Number(form.realmBonus),
-        percentageBonus: Number(form.percentageBonus),
+        percentageBonuses,
         multipliers,
         flatModifier: Number(form.flatModifier),
         attackSpeedRank: Number(form.attackSpeedRank),
         damageRank: Number(form.damageRank),
-        condition: form.condition
+        condition: form.condition,
+        advantageSources: parseSources(form.advantageSources),
+        pressureSources: parseSources(form.pressureSources)
       };
     };
     socket.emit("roll:submit", {
@@ -213,8 +233,10 @@ export function CampaignActivity() {
         <legend>{label}</legend>
         <label>Name<input value={form.name} maxLength={80} onChange={(event) => updateCombatant(side, "name", event.target.value)} /></label>
         <label>Relevant stat rank<input type="number" min="1" max="7" value={form.statRank} onChange={(event) => updateCombatant(side, "statRank", event.target.value)} /></label>
+        <label>Stat overflow<input type="number" min="0" step="1" value={form.statOverflow} onChange={(event) => updateCombatant(side, "statOverflow", event.target.value)} /></label>
         <label>Realm bonus<input type="number" min="1" max="28" value={form.realmBonus} onChange={(event) => updateCombatant(side, "realmBonus", event.target.value)} /></label>
-        <label>Combined percentage bonus<input type="number" min="0" max="100" value={form.percentageBonus} onChange={(event) => updateCombatant(side, "percentageBonus", event.target.value)} /></label>
+        <label>Combo allies<input type="number" min="0" max="5" step="1" value={form.comboAllies} onChange={(event) => updateCombatant(side, "comboAllies", event.target.value)} /></label>
+        <label>Environmental Resonance<select value={form.environmentalBonus} onChange={(event) => updateCombatant(side, "environmentalBonus", event.target.value)}><option value="0">None</option><option value="10">+10%</option><option value="20">+20%</option><option value="30">+30%</option><option value="40">+40%</option><option value="50">+50%</option></select></label>
         <label>Body state factor<select value={form.otherMultiplier} onChange={(event) => updateCombatant(side, "otherMultiplier", event.target.value)}><option value="1">None</option><option value="1.2">Vital Energy ×1.2</option><option value="0.7">Hollowed ×0.7</option></select></label>
         <label>Elemental factor<select value={form.elementalFactor} onChange={(event) => updateCombatant(side, "elementalFactor", event.target.value as ElementalFactor)}><option value="NONE">None</option><option value="ADVANTAGE">Advantage ×1.2</option><option value="DISADVANTAGE">Disadvantage ×0.8</option></select></label>
         <label className="checkbox-label"><input type="checkbox" checked={form.techniqueCounter} onChange={(event) => updateCombatant(side, "techniqueCounter", event.target.checked)} />Technique counter ×1.3</label>
@@ -222,6 +244,8 @@ export function CampaignActivity() {
         <label>Attack Speed rank<input type="number" min="1" max="20" value={form.attackSpeedRank} onChange={(event) => updateCombatant(side, "attackSpeedRank", event.target.value)} /></label>
         <label>Damage rank<input type="number" min="1" max="20" value={form.damageRank} onChange={(event) => updateCombatant(side, "damageRank", event.target.value)} /></label>
         <label>Condition<select value={form.condition} onChange={(event) => updateCombatant(side, "condition", event.target.value as CombatCondition)}><option value="NORMAL">Normal</option><option value="ADVANTAGE">Advantage</option><option value="PRESSURE">Pressure</option></select></label>
+        <label>Advantage sources (comma-separated)<input value={form.advantageSources} maxLength={400} onChange={(event) => updateCombatant(side, "advantageSources", event.target.value)} placeholder="e.g. superior position, perfect elemental alignment" /></label>
+        <label>Pressure sources (comma-separated)<input value={form.pressureSources} maxLength={400} onChange={(event) => updateCombatant(side, "pressureSources", event.target.value)} placeholder="e.g. injury, exhaustion, realm suppression" /></label>
       </fieldset>
     );
   }
@@ -243,9 +267,11 @@ export function CampaignActivity() {
           <div className="roll-controls roll-core-controls">
             <select aria-label="Roll stat" value={rollStat} onChange={(event) => setRollStat(event.target.value)}><option value="strength">Strength</option><option value="agility">Agility</option><option value="willpower">Willpower</option></select>
             <input aria-label="Stat rank" type="number" min="1" max="7" value={rollRank} onChange={(event) => setRollRank(event.target.value)} />
+            <input aria-label="Stat overflow" type="number" min="0" step="1" value={rollOverflow} onChange={(event) => setRollOverflow(event.target.value)} />
             <label className="checkbox-label"><input type="checkbox" checked={rollStatHalfRank} onChange={(event) => setRollStatHalfRank(event.target.checked)} />Stat has a ½ rank</label>
             <input aria-label="Realm bonus" type="number" min="1" max="28" value={realmBonus} onChange={(event) => setRealmBonus(event.target.value)} />
             <select aria-label="Talent rank bonus" value={talentRankBonus} onChange={(event) => setTalentRankBonus(event.target.value)}>{TALENT_RANK_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+            <label className="checkbox-label"><input type="checkbox" checked={rollTalentHalfRank} onChange={(event) => setRollTalentHalfRank(event.target.checked)} />Talent has a ½ rank</label>
             <input aria-label="Difficulty Number" type="number" min="1" max="100" value={dn} onChange={(event) => setDn(event.target.value)} />
             <input aria-label="Other modifier" type="number" min="-20" max="20" value={rollOtherModifier} onChange={(event) => setRollOtherModifier(event.target.value)} />
             <select aria-label="Roll condition" value={rollCondition} onChange={(event) => setRollCondition(event.target.value)}><option value="NORMAL">Normal</option><option value="ADVANTAGE">Advantage</option><option value="PRESSURE">Pressure</option></select>
@@ -284,7 +310,8 @@ export function CampaignActivity() {
                 <p><span className="roll-type">Combat</span>{item.content.description ? ` · ${item.content.description}` : ""}<br />
                   {item.content.attacker?.name}: {item.content.attacker?.basePowerLevel} × {item.content.attacker?.combinedMultiplier.toFixed(2)} + {item.content.attacker?.flatModifier} + {item.content.attacker?.diceTotal} = {item.content.attacker?.finalPowerLevel.toFixed(1)} ({item.content.attacker?.diceMode}: {item.content.attacker?.dice.join(", ")})<br />
                   {item.content.defender?.name}: {item.content.defender?.basePowerLevel} × {item.content.defender?.combinedMultiplier.toFixed(2)} + {item.content.defender?.flatModifier} + {item.content.defender?.diceTotal} = {item.content.defender?.finalPowerLevel.toFixed(1)} ({item.content.defender?.diceMode}: {item.content.defender?.dice.join(", ")})<br />
-                  {item.content.winner === "DRAW" ? "Draw" : `${item.content.winner === "ATTACKER" ? item.content.attacker?.name : item.content.defender?.name} wins`} · {item.content.severity} ({item.content.marginPercent?.toFixed(1)}% margin)
+                  {item.content.winner === "DRAW" ? "Draw + complication" : `${item.content.winner === "ATTACKER" ? item.content.attacker?.name : item.content.defender?.name} wins`}
+                  {item.content.severity === "UNRESOLVED" ? " · Margin unavailable; GM ruling required." : ` · ${item.content.severity} (${item.content.marginPercent?.toFixed(1)}% margin)`}
                   {item.content.damage && <> · {item.content.damage.target === "DEFENDER" ? item.content.defender?.name : item.content.attacker?.name} takes {item.content.damage.total} damage ({item.content.damage.dice.join(" + ")} + rank {item.content.damage.damageRank})</>}
                 </p>
               ) : (

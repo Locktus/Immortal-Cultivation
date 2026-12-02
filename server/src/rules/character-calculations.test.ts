@@ -24,7 +24,12 @@ describe("verified character creation calculations", () => {
       stamina: 10,
       spiritEnergyRank: 5,
       spiritEnergy: 30,
-      soulTrack: 50
+      soulTrack: 50,
+      rankedStats: {
+        strength: { rank: 1, half: true, overflow: 0 },
+        agility: { rank: 2, half: true, overflow: 0 },
+        willpower: { rank: 5, half: true, overflow: 0 }
+      }
     });
   });
 

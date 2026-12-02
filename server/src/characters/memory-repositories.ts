@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import type { CharacterRepositories, PersonalCharacterRecord } from "./types.js";
+import type { CharacterHistoryRecord, CharacterRepositories, PersonalCharacterRecord } from "./types.js";
 
 export class MemoryCharacterRepositories implements CharacterRepositories {
   private readonly characters = new Map<string, PersonalCharacterRecord>();
+  private readonly history = new Map<string, CharacterHistoryRecord[]>();
 
   async list(ownerId: string) {
     return [...this.characters.values()]
@@ -60,5 +61,23 @@ export class MemoryCharacterRepositories implements CharacterRepositories {
       characterData: structuredClone(existing.characterData),
       rulesVersion: existing.rulesVersion ?? undefined
     });
+  }
+
+  async addHistory(characterId: string, userId: string, eventType: string, description: string, previousData?: Record<string, unknown>, newData?: Record<string, unknown>) {
+    const records = this.history.get(characterId) ?? [];
+    records.push({
+      id: randomUUID(),
+      userId,
+      eventType,
+      description,
+      previousData: previousData ? structuredClone(previousData) : null,
+      newData: newData ? structuredClone(newData) : null,
+      createdAt: new Date()
+    });
+    this.history.set(characterId, records);
+  }
+
+  async listHistory(characterId: string) {
+    return [...(this.history.get(characterId) ?? [])].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   }
 }

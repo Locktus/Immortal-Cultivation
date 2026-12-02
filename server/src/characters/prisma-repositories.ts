@@ -1,5 +1,5 @@
 import { Prisma, PrismaClient } from "@prisma/client";
-import type { CharacterRepositories, PersonalCharacterRecord } from "./types.js";
+import type { CharacterHistoryRecord, CharacterRepositories, PersonalCharacterRecord } from "./types.js";
 
 function mapCharacter(character: { id: string; ownerId: string; name: string; characterData: Prisma.JsonValue; rulesVersion: string | null; createdAt: Date; updatedAt: Date; deletedAt: Date | null }): PersonalCharacterRecord {
   return {
@@ -63,6 +63,33 @@ export function createPrismaCharacterRepositories(prisma: PrismaClient): Charact
         }
       });
       return mapCharacter(character);
+    },
+    async addHistory(characterId, userId, eventType, description, previousData, newData) {
+      await prisma.characterHistory.create({
+        data: {
+          personalCharacterId: characterId,
+          userId,
+          eventType,
+          description,
+          previousData: previousData as Prisma.InputJsonValue | undefined,
+          newData: newData as Prisma.InputJsonValue | undefined
+        }
+      });
+    },
+    async listHistory(characterId) {
+      const history = await prisma.characterHistory.findMany({
+        where: { personalCharacterId: characterId },
+        orderBy: { createdAt: "desc" }
+      });
+      return history.map((item): CharacterHistoryRecord => ({
+        id: item.id,
+        userId: item.userId,
+        eventType: item.eventType,
+        description: item.description,
+        previousData: item.previousData as Record<string, unknown> | null,
+        newData: item.newData as Record<string, unknown> | null,
+        createdAt: item.createdAt
+      }));
     }
   };
 }

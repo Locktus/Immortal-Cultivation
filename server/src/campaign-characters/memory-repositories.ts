@@ -3,7 +3,7 @@ import type { CampaignCharacterRepositories, CampaignCharacterRecord } from "./t
 
 export class MemoryCampaignCharacterRepositories implements CampaignCharacterRepositories {
   private characters = new Map<string, CampaignCharacterRecord>();
-  private history = new Map<string, Array<{ id: string; eventType: string; description: string; previousData: Record<string, unknown> | null; newData: Record<string, unknown> | null; createdAt: Date }>>();
+  private history = new Map<string, Array<{ id: string; userId: string; eventType: string; description: string; previousData: Record<string, unknown> | null; newData: Record<string, unknown> | null; createdAt: Date }>>();
 
   async list(campaignId: string) {
     return [...this.characters.values()].filter((item) => item.campaignId === campaignId && !item.deletedAt).sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
@@ -51,9 +51,8 @@ export class MemoryCampaignCharacterRepositories implements CampaignCharacterRep
     return true;
   }
   async addHistory(characterId: string, userId: string, eventType: string, description: string, previousData?: Record<string, unknown>, newData?: Record<string, unknown>) {
-    void userId;
     const records = this.history.get(characterId) ?? [];
-    records.push({ id: randomUUID(), eventType, description, previousData: previousData ?? null, newData: newData ?? null, createdAt: new Date() });
+    records.push({ id: randomUUID(), userId, eventType, description, previousData: previousData ?? null, newData: newData ?? null, createdAt: new Date() });
     this.history.set(characterId, records);
   }
   async listHistory(characterId: string) { return this.history.get(characterId) ?? []; }

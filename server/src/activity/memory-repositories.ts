@@ -1,16 +1,20 @@
 import { randomUUID } from "node:crypto";
-import type { ActivityRepositories, ChatActivityRecord } from "./types.js";
+import { isOlderActivity } from "./cursors.js";
+import type { ActivityCursor, ActivityFilter, ActivityRepositories, ChatActivityRecord } from "./types.js";
+
+function newestFirst(left: ChatActivityRecord, right: ChatActivityRecord) {
+  return right.createdAt.getTime() - left.createdAt.getTime() || right.id.localeCompare(left.id);
+}
 
 export class MemoryActivityRepositories implements ActivityRepositories {
   private records = new Map<string, ChatActivityRecord[]>();
 
-  async listCampaign(campaignId: string, limit: number, cursor?: string) {
-    let records = [...(this.records.get(campaignId) ?? [])].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-    if (cursor) {
-      const index = records.findIndex((record) => record.id === cursor);
-      if (index >= 0) records = records.slice(index + 1);
-    }
-    return records.slice(0, limit);
+  async listCampaign(campaignId: string, limit: number, cursor?: ActivityCursor) {
+    let records = [...(this.records.get(campaignId) ?? [])]
+      .filter((record) => record.type === "CHAT" && record.visibility === "PUBLIC")
+      .sort(newestFirst);
+    if (cursor) records = records.filter((record) => isOlderActivity(record, cursor));
+    return records.slice(0, limit + 1);
   }
   async createChat(campaignId: string, userId: string, username: string, message: string) {
     const record: ChatActivityRecord = {
@@ -32,13 +36,12 @@ export class MemoryActivityRepositories implements ActivityRepositories {
     this.records.set(campaignId, records);
     return record as ChatActivityRecord;
   }
-  async listRollCampaign(campaignId: string, userId: string, gmId: string, limit: number, cursor?: string) {
-    let records = [...(this.records.get(campaignId) ?? [])].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-    records = records.filter((record) => record.visibility === "PUBLIC" || record.userId === userId || gmId === userId);
-    if (cursor) {
-      const index = records.findIndex((record) => record.id === cursor);
-      if (index >= 0) records = records.slice(index + 1);
-    }
-    return records.slice(0, limit);
+  async listRollCampaign(campaignId: string, userId: string, isGm: boolean, limit: number, cursor?: ActivityCursor, filter: ActivityFilter = "ALL") {
+    let records = [...(this.records.get(campaignId) ?? [])]
+      .filter((record) => (filter === "ALL" || record.type === filter) &&
+        (record.visibility === "PUBLIC" || record.userId === userId || isGm))
+      .sort(newestFirst);
+    if (cursor) records = records.filter((record) => isOlderActivity(record, cursor));
+    return records.slice(0, limit + 1);
   }
 }

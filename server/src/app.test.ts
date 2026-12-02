@@ -37,6 +37,14 @@ describe("API foundation", () => {
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe("INVALID_JSON");
   });
+
+  it("rejects oversized request bodies (C24 body-size limit)", async () => {
+    const app = createApp(new MemoryAuthRepositories());
+    const oversized = `{"padding":"${"x".repeat(2 * 1024 * 1024)}"}`;
+    const response = await request(app).post("/api/auth/login").set("Content-Type", "application/json").send(oversized);
+    expect(response.status).toBe(413);
+    expect(response.body.error.code).toBe("PAYLOAD_TOO_LARGE");
+  });
 });
 
 describe("campaign management", () => {
@@ -54,9 +62,10 @@ describe("campaign management", () => {
     const app = createApp(new MemoryAuthRepositories(), new MemoryCharacterRepositories(), new MemoryCampaignRepositories());
     const gm = await registerAgent(app, "gm@example.com", "GM Player");
 
-    const created = await gm.post("/api/campaigns").send({ name: "Azure Mountains", description: "A cultivation campaign" });
+    const created = await gm.post("/api/campaigns").send({ name: "Azure Mountains", description: "A cultivation campaign", allowPlayerPrivateRolls: true });
     expect(created.status).toBe(201);
     expect(created.body.campaign.name).toBe("Azure Mountains");
+    expect(created.body.campaign.allowPlayerPrivateRolls).toBe(true);
 
     const details = await gm.get(`/api/campaigns/${created.body.campaign.id}`);
     expect(details.status).toBe(200);
@@ -527,6 +536,19 @@ describe("character progression", () => {
     });
     expect(personalUpdate.status).toBe(200);
     expect(personalUpdate.body.character.characterData.progression.insight).toBe(12);
+    const personalHistory = await player.get(`/api/characters/${personal.id}/history`);
+    expect(personalHistory.status).toBe(200);
+    expect(personalHistory.body.history[0]).toMatchObject({
+      userId: expect.any(String),
+      eventType: "PROGRESSION",
+      description: "Qi Gathering progression",
+      previousData: {},
+      newData: expect.objectContaining({ insight: 12, xp: 400 })
+    });
+    const clearStage = await player.patch(`/api/characters/${personal.id}/progression`).send({ stage: "" });
+    expect(clearStage.status).toBe(200);
+    expect(clearStage.body.character.characterData.progression.stage).toBe("");
+    expect((await player.patch(`/api/characters/${personal.id}/progression`).send({ historyDescription: "No progression field" })).status).toBe(400);
 
     const gm = await registerAgent(app, "progress-gm@example.com", "Progress GM");
     const campaign = (await gm.post("/api/campaigns").send({ name: "Progress Campaign" })).body.campaign;
@@ -541,6 +563,10 @@ describe("character progression", () => {
     const history = await gm.get(`/api/campaigns/${campaign.id}/characters/${gmCharacter.id}/history`);
     expect(history.status).toBe(200);
     expect(history.body.history.some((item: { eventType: string }) => item.eventType === "PROGRESSION")).toBe(true);
+    const progressionEntry = history.body.history.find((item: { eventType: string }) => item.eventType === "PROGRESSION");
+    expect(progressionEntry.userId).toEqual(expect.any(String));
+    expect(progressionEntry.previousData).toEqual({});
+    expect(progressionEntry.newData).toMatchObject({ insight: 5, xp: 100 });
   });
 
   it("rejects invalid progression values", async () => {
@@ -587,9 +613,11 @@ describe("campaign dice rolls", () => {
       rollTypeId: "core-roll",
       stat: "willpower",
       statRank: 5,
+      statOverflow: 2,
       statHalfRank: true,
       realmBonus: 1,
       talentBonus: 2,
+      talentHalfRank: true,
       otherModifier: 0,
       difficultyNumber: 12,
       condition: "NORMAL",
@@ -598,7 +626,22 @@ describe("campaign dice rolls", () => {
     });
     expect(publicRoll.status).toBe(201);
     expect(publicRoll.body.roll.content.diceResults).toHaveLength(1);
-    expect(publicRoll.body.roll.content.finalModifier).toBe(9);
+    expect(publicRoll.body.roll.content.finalModifier).toBe(12);
+    expect(publicRoll.body.roll.content.modifiers.statOverflow).toBe(2);
+    expect(publicRoll.body.roll.content.modifiers.talentHalfRank).toBe(true);
+
+    const highOverflow = await player.post(`/api/campaigns/${campaign.id}/rolls`).send({
+      rollTypeId: "core-roll",
+      stat: "strength",
+      statRank: 7,
+      statOverflow: 101,
+      realmBonus: 1,
+      talentBonus: 0,
+      difficultyNumber: 12,
+      condition: "NORMAL",
+      visibility: "PUBLIC"
+    });
+    expect(highOverflow.status).toBe(201);
 
     const privateRoll = await player.post(`/api/campaigns/${campaign.id}/rolls`).send({
       rollTypeId: "core-roll",
@@ -616,12 +659,12 @@ describe("campaign dice rolls", () => {
     expect((await outsider.get(`/api/campaigns/${campaign.id}/rolls`)).status).toBe(404);
     const gmHistory = await gm.get(`/api/campaigns/${campaign.id}/rolls`);
     expect(gmHistory.status).toBe(200);
-    expect(gmHistory.body.rolls).toHaveLength(2);
+    expect(gmHistory.body.rolls).toHaveLength(3);
     const playerHistory = await player.get(`/api/campaigns/${campaign.id}/rolls`);
-    expect(playerHistory.body.rolls).toHaveLength(2);
+    expect(playerHistory.body.rolls).toHaveLength(3);
     const playerBHistory = await playerB.get(`/api/campaigns/${campaign.id}/rolls`);
     expect(playerBHistory.status).toBe(200);
-    expect(playerBHistory.body.rolls).toHaveLength(1);
+    expect(playerBHistory.body.rolls).toHaveLength(2);
     expect(playerBHistory.body.rolls[0].visibility).toBe("PUBLIC");
   });
 
@@ -655,6 +698,14 @@ describe("campaign dice rolls", () => {
 
     const rolls = await player.get(`/api/campaigns/${campaign.id}/activity?filter=ROLL`);
     expect(rolls.body.activity).toHaveLength(1);
+    expect(rolls.body.nextCursor).toBeNull();
+    const firstPage = await player.get(`/api/campaigns/${campaign.id}/activity?filter=ALL&limit=1`);
+    expect(firstPage.body.activity).toHaveLength(1);
+    expect(firstPage.body.nextCursor).toEqual(expect.any(String));
+    const secondPage = await player.get(`/api/campaigns/${campaign.id}/activity?filter=ALL&limit=1&cursor=${encodeURIComponent(firstPage.body.nextCursor)}`);
+    expect(secondPage.body.activity).toHaveLength(1);
+    expect(secondPage.body.activity[0].id).not.toBe(firstPage.body.activity[0].id);
+    expect((await player.get(`/api/campaigns/${campaign.id}/activity?cursor=invalid`)).status).toBe(400);
     const chat = await player.get(`/api/campaigns/${campaign.id}/activity?filter=CHAT`);
     expect(chat.body.activity).toHaveLength(1);
     expect((await outsider.get(`/api/campaigns/${campaign.id}/activity`)).status).toBe(404);
@@ -683,16 +734,281 @@ describe("campaign dice rolls", () => {
       visibility: "PUBLIC"
     });
     expect(invalid.status).toBe(400);
+    const godTalentBonus = await agent.post(`/api/campaigns/${campaign.id}/rolls`).send({
+      rollTypeId: "core-roll",
+      stat: "willpower",
+      statRank: 3,
+      realmBonus: 1,
+      talentBonus: 8,
+      difficultyNumber: 12,
+      visibility: "PUBLIC"
+    });
+    expect(godTalentBonus.status).toBe(201);
     const invalidTalentBonus = await agent.post(`/api/campaigns/${campaign.id}/rolls`).send({
       rollTypeId: "core-roll",
       stat: "willpower",
       statRank: 3,
       realmBonus: 1,
-      talentBonus: 6,
+      talentBonus: 9,
       difficultyNumber: 12,
       visibility: "PUBLIC"
     });
     expect(invalidTalentBonus.status).toBe(400);
+    const invalidOverflow = await agent.post(`/api/campaigns/${campaign.id}/rolls`).send({
+      rollTypeId: "core-roll",
+      stat: "willpower",
+      statRank: 7,
+      statOverflow: -1,
+      realmBonus: 1,
+      talentBonus: 1,
+      difficultyNumber: 12,
+      visibility: "PUBLIC"
+    });
+    expect(invalidOverflow.status).toBe(400);
     expect((await request(app).post(`/api/campaigns/${campaign.id}/rolls`).send({})).status).toBe(401);
+  });
+
+  it("accepts and persists Combat Clashes through REST", async () => {
+    const app = createApp(
+      new MemoryAuthRepositories(),
+      new MemoryCharacterRepositories(),
+      new MemoryCampaignRepositories(),
+      new MemoryCampaignCharacterRepositories(),
+      new MemoryActivityRepositories()
+    );
+    const gm = await registerAgent(app, "combat-rest-gm@example.com", "Combat REST GM");
+    const campaign = (await gm.post("/api/campaigns").send({ name: "Combat REST" })).body.campaign;
+    const side = {
+      name: "Cultivator",
+      statRank: 4,
+      statOverflow: 0,
+      realmBonus: 1,
+      percentageBonuses: [{ source: "Combo Synergy", percent: 10 }],
+      multipliers: [{ source: "Elemental Advantage", multiplier: 1.2 }],
+      flatModifier: 2,
+      attackSpeedRank: 4,
+      damageRank: 3,
+      condition: "NORMAL"
+    };
+    const response = await gm.post(`/api/campaigns/${campaign.id}/rolls`).send({
+      rollTypeId: "combat-clash",
+      visibility: "PUBLIC",
+      attacker: side,
+      defender: { ...side, name: "Opponent", percentageBonuses: [], multipliers: [{ source: "Identity", multiplier: 1 }] },
+      realmAdvantageSide: "NONE",
+      realmGap: 0
+    });
+
+    expect(response.status).toBe(201);
+    expect(response.body.roll.content).toMatchObject({
+      rollTypeId: "combat-clash",
+      attacker: { percentageTotal: 10, percentageBonuses: [{ source: "Combo Synergy", percent: 10 }] },
+      winner: expect.any(String),
+      severity: expect.any(String)
+    });
+    const history = await gm.get(`/api/campaigns/${campaign.id}/rolls`);
+    expect(history.body.rolls[0].content.rollTypeId).toBe("combat-clash");
+  });
+
+  it("returns full combat-clash outcome fields and enforces private-roll visibility on REST", async () => {
+    const app = createApp(
+      new MemoryAuthRepositories(),
+      new MemoryCharacterRepositories(),
+      new MemoryCampaignRepositories(),
+      new MemoryCampaignCharacterRepositories(),
+      new MemoryActivityRepositories()
+    );
+    const gm = await registerAgent(app, "combat-vis-gm@example.com", "Combat Visibility GM");
+    const player = await registerAgent(app, "combat-vis-player@example.com", "Combat Visibility Player");
+    const other = await registerAgent(app, "combat-vis-other@example.com", "Combat Visibility Other");
+    const campaign = (await gm.post("/api/campaigns").send({ name: "Combat Visibility" })).body.campaign;
+    const invitation = (await gm.post(`/api/campaigns/${campaign.id}/invitations`).send({})).body.invitation;
+    await player.post(`/api/invitations/${invitation.code}/join`);
+    const invitation2 = (await gm.post(`/api/campaigns/${campaign.id}/invitations`).send({})).body.invitation;
+    await other.post(`/api/invitations/${invitation2.code}/join`);
+
+    const side = {
+      name: "Cultivator",
+      statRank: 4,
+      statOverflow: 0,
+      realmBonus: 1,
+      percentageBonuses: [],
+      multipliers: [{ source: "Identity", multiplier: 1 }],
+      flatModifier: 0,
+      attackSpeedRank: 4,
+      damageRank: 3,
+      condition: "NORMAL"
+    };
+    const body = {
+      rollTypeId: "combat-clash",
+      attacker: side,
+      defender: { ...side, name: "Opponent" },
+      realmAdvantageSide: "NONE",
+      realmGap: 0
+    };
+
+    // Player private combat-clash is rejected until the GM allows it.
+    const denied = await player.post(`/api/campaigns/${campaign.id}/rolls`).send({ ...body, visibility: "PRIVATE" });
+    expect(denied.status).toBe(403);
+    expect(denied.body.error.code).toBe("PRIVATE_ROLLS_NOT_ALLOWED");
+
+    await gm.patch(`/api/campaigns/${campaign.id}`).send({ allowPlayerPrivateRolls: true });
+
+    // Full outcome shape on a public combat-clash.
+    const publicRoll = await player.post(`/api/campaigns/${campaign.id}/rolls`).send({ ...body, visibility: "PUBLIC" });
+    expect(publicRoll.status).toBe(201);
+    expect(publicRoll.body.roll.content).toMatchObject({
+      rollTypeId: "combat-clash",
+      winner: expect.any(String),
+      severity: expect.any(String),
+      complication: expect.any(Boolean),
+      requiresGmRuling: expect.any(Boolean),
+      rulesVersion: "core-rulebook-final"
+    });
+    expect(publicRoll.body.roll.content).toHaveProperty("marginPercent");
+    expect(publicRoll.body.roll.content).toHaveProperty("damage");
+    expect(publicRoll.body.roll.content.attacker).toHaveProperty("finalPowerLevel");
+    expect(publicRoll.body.roll.content.defender).toHaveProperty("finalPowerLevel");
+
+    // Private combat-clash: visible to roller + GM, not other players; persisted.
+    const privateRoll = await player.post(`/api/campaigns/${campaign.id}/rolls`).send({ ...body, visibility: "PRIVATE" });
+    expect(privateRoll.status).toBe(201);
+    expect(privateRoll.body.roll.visibility).toBe("PRIVATE");
+
+    const gmHistory = await gm.get(`/api/campaigns/${campaign.id}/rolls`);
+    expect(gmHistory.body.rolls.some((r: { visibility: string; content: { rollTypeId: string } }) => r.visibility === "PRIVATE" && r.content.rollTypeId === "combat-clash")).toBe(true);
+    const playerHistory = await player.get(`/api/campaigns/${campaign.id}/rolls`);
+    expect(playerHistory.body.rolls.some((r: { visibility: string }) => r.visibility === "PRIVATE")).toBe(true);
+    const otherHistory = await other.get(`/api/campaigns/${campaign.id}/rolls`);
+    expect(otherHistory.body.rolls.some((r: { visibility: string }) => r.visibility === "PRIVATE")).toBe(false);
+    expect(otherHistory.body.rolls.every((r: { content: { rollTypeId: string } }) => r.content.rollTypeId === "combat-clash")).toBe(true);
+  });
+
+  it("cancels Advantage + Pressure and records sources on Core Roll and combat-clash (C16)", async () => {
+    const app = createApp(
+      new MemoryAuthRepositories(),
+      new MemoryCharacterRepositories(),
+      new MemoryCampaignRepositories(),
+      new MemoryCampaignCharacterRepositories(),
+      new MemoryActivityRepositories()
+    );
+    const gm = await registerAgent(app, "c16-gm@example.com", "C16 GM");
+    const campaign = (await gm.post("/api/campaigns").send({ name: "C16 Campaign" })).body.campaign;
+
+    // Core Roll: Advantage + Pressure cancel to a single die; sources recorded.
+    const core = await gm.post(`/api/campaigns/${campaign.id}/rolls`).send({
+      rollTypeId: "core-roll",
+      stat: "strength",
+      statRank: 3,
+      realmBonus: 1,
+      talentBonus: 0,
+      difficultyNumber: 12,
+      visibility: "PUBLIC",
+      condition: "ADVANTAGE",
+      advantageSources: ["superior position"],
+      pressureSources: ["injury", "exhaustion"]
+    });
+    expect(core.status).toBe(201);
+    expect(core.body.roll.content.condition).toBe("NORMAL");
+    expect(core.body.roll.content.conditionCancelled).toBe(true);
+    expect(core.body.roll.content.advantageSources).toEqual(["superior position"]);
+    expect(core.body.roll.content.pressureSources).toEqual(["injury", "exhaustion"]);
+    expect(core.body.roll.content.diceResults).toHaveLength(1);
+
+    // Combat clash: per-side cancellation before choosing combat dice.
+    const side = {
+      name: "Cultivator",
+      statRank: 3,
+      statOverflow: 0,
+      realmBonus: 1,
+      percentageBonuses: [],
+      multipliers: [{ source: "Identity", multiplier: 1 }],
+      flatModifier: 0,
+      attackSpeedRank: 3,
+      damageRank: 3,
+      condition: "PRESSURE"
+    };
+    const combat = await gm.post(`/api/campaigns/${campaign.id}/rolls`).send({
+      rollTypeId: "combat-clash",
+      visibility: "PUBLIC",
+      attacker: { ...side, advantageSources: ["duty"], pressureSources: ["fear"] },
+      defender: { ...side, name: "Opponent", condition: "NORMAL" },
+      realmAdvantageSide: "NONE",
+      realmGap: 0
+    });
+    expect(combat.status).toBe(201);
+    expect(combat.body.roll.content.attacker.condition).toBe("NORMAL");
+    expect(combat.body.roll.content.attacker.conditionCancelled).toBe(true);
+    expect(combat.body.roll.content.attacker.advantageSources).toEqual(["duty"]);
+    expect(combat.body.roll.content.attacker.pressureSources).toEqual(["fear"]);
+    expect(combat.body.roll.content.attacker.dice).toHaveLength(1);
+  });
+});
+
+
+describe("C24 request safety", () => {
+  async function registerAgent(app: ReturnType<typeof createApp>, email: string, username: string) {
+    const agent = request.agent(app);
+    await agent.post("/api/auth/register").send({ email, username, password: "a-secure-password" });
+    return agent;
+  }
+
+  it("replays idempotent rolls without duplicating persisted activity", async () => {
+    const app = createApp(
+      new MemoryAuthRepositories(),
+      new MemoryCharacterRepositories(),
+      new MemoryCampaignRepositories(),
+      new MemoryCampaignCharacterRepositories(),
+      new MemoryActivityRepositories()
+    );
+    const gm = await registerAgent(app, "c24-gm@example.com", "C24 GM");
+    const campaign = (await gm.post("/api/campaigns").send({ name: "C24 Campaign" })).body.campaign;
+    const body = { rollTypeId: "core-roll", stat: "strength", statRank: 3, realmBonus: 1, talentBonus: 0, difficultyNumber: 12, visibility: "PUBLIC" };
+
+    const first = await gm.post(`/api/campaigns/${campaign.id}/rolls`).set("Idempotency-Key", "roll-1").send(body);
+    expect(first.status).toBe(201);
+    const replay = await gm.post(`/api/campaigns/${campaign.id}/rolls`).set("Idempotency-Key", "roll-1").send(body);
+    expect(replay.status).toBe(201);
+    expect(replay.headers["idempotency-replayed"]).toBe("true");
+    expect(replay.body.roll.id).toBe(first.body.roll.id);
+
+    // Same key + different body -> conflict.
+    const conflict = await gm.post(`/api/campaigns/${campaign.id}/rolls`).set("Idempotency-Key", "roll-1").send({ ...body, difficultyNumber: 16 });
+    expect(conflict.status).toBe(409);
+    expect(conflict.body.error.code).toBe("IDEMPOTENCY_CONFLICT");
+
+    const history = await gm.get(`/api/campaigns/${campaign.id}/rolls`);
+    expect(history.body.rolls).toHaveLength(1); // no duplicate
+  });
+
+  it("makes chat submission idempotent (C24)", async () => {
+    const app = createApp(
+      new MemoryAuthRepositories(),
+      new MemoryCharacterRepositories(),
+      new MemoryCampaignRepositories(),
+      new MemoryCampaignCharacterRepositories(),
+      new MemoryActivityRepositories()
+    );
+    const gm = await registerAgent(app, "c24-chat@example.com", "C24 Chat");
+    const campaign = (await gm.post("/api/campaigns").send({ name: "C24 Chat" })).body.campaign;
+    const key = "chat-1";
+    const a = await gm.post(`/api/campaigns/${campaign.id}/activity/chat`).set("Idempotency-Key", key).send({ message: "Hello" });
+    const b = await gm.post(`/api/campaigns/${campaign.id}/activity/chat`).set("Idempotency-Key", key).send({ message: "Hello" });
+    expect(a.status).toBe(201);
+    expect(b.status).toBe(201);
+    expect(b.body.activity.id).toBe(a.body.activity.id);
+    expect(b.headers["idempotency-replayed"]).toBe("true");
+    const activity = await gm.get(`/api/campaigns/${campaign.id}/activity`);
+    expect(activity.body.activity.filter((x: { type: string }) => x.type === "CHAT")).toHaveLength(1);
+  });
+
+  it("rate limits sensitive POST endpoints (C24 -> 429)", async () => {
+    const app = createApp(new MemoryAuthRepositories());
+    let limited = false;
+    for (let i = 0; i < 30; i++) {
+      const res = await request(app).post("/api/auth/login").send({ email: "nobody@example.com", password: "wrong-password" });
+      if (res.status === 429) { limited = true; expect(res.body.error.code).toBe("RATE_LIMITED"); break; }
+    }
+    expect(limited).toBe(true);
   });
 });

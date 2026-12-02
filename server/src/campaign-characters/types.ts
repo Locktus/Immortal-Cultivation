@@ -19,5 +19,5 @@ export interface CampaignCharacterRepositories {
   update(campaignId: string, characterId: string, input: { name?: string; characterData?: Record<string, unknown>; rulesVersion?: string }): Promise<CampaignCharacterRecord | null>;
   softDelete(campaignId: string, characterId: string): Promise<boolean>;
   addHistory(characterId: string, userId: string, eventType: string, description: string, previousData?: Record<string, unknown>, newData?: Record<string, unknown>): Promise<void>;
-  listHistory(characterId: string): Promise<Array<{ id: string; eventType: string; description: string; previousData: Record<string, unknown> | null; newData: Record<string, unknown> | null; createdAt: Date }>>;
+  listHistory(characterId: string): Promise<Array<{ id: string; userId: string; eventType: string; description: string; previousData: Record<string, unknown> | null; newData: Record<string, unknown> | null; createdAt: Date }>>;
 }

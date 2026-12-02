@@ -6,11 +6,11 @@ export class MemoryCampaignRepositories implements CampaignRepositories {
   private members = new Map<string, CampaignMemberRecord[]>();
   private invitations = new Map<string, CampaignInvitationRecord>();
 
-  async create(ownerId: string, input: { name: string; description: string }) {
+  async create(ownerId: string, input: { name: string; description: string; allowPlayerPrivateRolls?: boolean }) {
     const now = new Date();
     const campaign: CampaignRecord = {
       id: randomUUID(), name: input.name, description: input.description, gmNotes: "",
-      ownerId, allowPlayerPrivateRolls: false, archivedAt: null, createdAt: now, updatedAt: now
+      ownerId, allowPlayerPrivateRolls: input.allowPlayerPrivateRolls ?? false, archivedAt: null, createdAt: now, updatedAt: now
     };
     this.campaigns.set(campaign.id, campaign);
     this.members.set(campaign.id, [{ id: randomUUID(), campaignId: campaign.id, userId: ownerId, role: "GM", joinedAt: now }]);

@@ -20,6 +20,8 @@ model User {
   campaignCharacters CampaignCharacter[]
   characterHistory   CharacterHistory[]
   activities         Activity[]
+  ownedCampaigns     Campaign[] @relation("CampaignOwner")
+  invitationsCreated CampaignInvitation[] @relation("InvitationCreator")
 
   @@index([email])
 }
@@ -46,6 +48,8 @@ model PersonalCharacter {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   deletedAt    DateTime?
+  history      CharacterHistory[]
+  copiedIntoCampaigns CampaignCharacter[] @relation("CampaignCharacterSource")
 
   owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
@@ -72,6 +76,11 @@ model Campaign {
   invitations CampaignInvitation[]
   characters  CampaignCharacter[]
   activities  Activity[]
+
+  // C25: explicit FK; owner must remain a GM (app-level); prevent deleting an owner who owns a campaign.
+  owner User @relation("CampaignOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+
+  @@index([ownerId])
 }
 
 model CampaignMember {
@@ -100,9 +109,12 @@ model CampaignInvitation {
   createdAt DateTime  @default(now())
 
   campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  // C25: explicit FK on invitation creator.
+  createdBy User    @relation("InvitationCreator", fields: [createdById], references: [id], onDelete: Cascade)
 
   @@index([campaignId])
   @@index([expiresAt])
+  @@index([createdById])
 }
 
 model CampaignCharacter {
@@ -117,18 +129,23 @@ model CampaignCharacter {
   updatedAt                DateTime @updatedAt
   deletedAt                DateTime?
   history                  CharacterHistory[]
+  activities               Activity[]
 
   campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   owner    User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  // C25: retain source reference without deleting campaign copies; clear if source personal is removed.
+  sourcePersonalCharacter PersonalCharacter? @relation("CampaignCharacterSource", fields: [sourcePersonalCharacterId], references: [id], onDelete: SetNull)
 
   @@index([campaignId])
   @@index([ownerId])
   @@index([updatedAt])
+  @@index([sourcePersonalCharacterId])
 }
 
 model CharacterHistory {
   id                  String   @id @default(uuid())
-  campaignCharacterId String
+  campaignCharacterId String?
+  personalCharacterId String?
   userId              String
   eventType           String
   description         String
@@ -136,10 +153,12 @@ model CharacterHistory {
   newData             Json?
   createdAt           DateTime @default(now())
 
-  campaignCharacter CampaignCharacter @relation(fields: [campaignCharacterId], references: [id], onDelete: Cascade)
-  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaignCharacter CampaignCharacter? @relation(fields: [campaignCharacterId], references: [id], onDelete: Cascade)
+  personalCharacter PersonalCharacter? @relation(fields: [personalCharacterId], references: [id], onDelete: Cascade)
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([campaignCharacterId])
+  @@index([campaignCharacterId, createdAt])
+  @@index([personalCharacterId, createdAt])
   @@index([createdAt])
 }
 
@@ -165,7 +184,12 @@ model Activity {
 
   campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // C25: explicit FK to campaign character; clear reference (not delete activity) if character removed.
+  character CampaignCharacter? @relation(fields: [characterId], references: [id], onDelete: SetNull)
 
   @@index([campaignId])
   @@index([createdAt])
+  @@index([characterId])
+  @@index([campaignId, createdAt(sort: Desc), id(sort: Desc)])
 }
+

@@ -233,7 +233,27 @@ The backend must:
 
 The browser must not supply an authoritative final result.
 
-The exact request schema must follow the approved Dice and Roll Specification.
+The exact request schema must follow the approved Dice and Roll Specification (`docs/game_rules/DICE_AND_ROLL_SPECIFICATION.md`).
+
+## REST dice endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | /campaigns/:id/rolls | Submit a `core-roll` or `combat-clash`; server rolls dice, computes result, persists, returns breakdown |
+| GET | /campaigns/:id/rolls | Roll history (visibility-filtered, paginated) |
+
+### `POST /campaigns/:id/rolls`
+
+The campaign ID is the `:id` path parameter. Request body `rollTypeId`:
+
+- `"core-roll"` (default) — verified Core Roll. `statRank`, `statOverflow`, `statHalfRank`, `realmBonus`, `talentBonus`, `talentHalfRank`, `otherModifier`, `difficultyNumber`, `condition`, `stat`, `characterId?`, `description?`, `visibility`. Talent bonus `0/1/2/3/5/8`; Rank 1–7 with Overflow separate; Realm Bonus +1..+28; `PRIVATE` requires `allowPlayerPrivateRolls` for non-GM.
+- `"combat-clash"` — **Power Level combat (Phase 0 C15; REST parity with Socket.IO).** `attacker`, `defender`, `realmAdvantageSide`, `realmGap`, `characterId?`, `description?`, `visibility`. `advantageSources[]`/`pressureSources[]` per side (C16). Each side: `name`, `statRank`, `statOverflow`, `realmBonus`, `percentageBonuses[]`, `multipliers[]`, `flatModifier`, `attackSpeedRank`, `damageRank`, `condition`. `realmAdvantageSide==="NONE"` iff `realmGap===0`; `realmGap` 1→×0.7, 2→×0.5, 3+ is not a fight. Same shared schemas as Socket.IO. `characterId`, if present, must be a campaign character the caller owns or is allowed to use.
+
+Response: `201 { roll: { id, campaignId, userId, username, characterId, visibility, content, createdAt } }`. `content.rollTypeId` is `"core-roll"` or `"combat-clash"`; `combat-clash` `content` includes `winner`, `marginPercent`, `severity`, `complication`, `requiresGmRuling`, `damage`, both sides' breakdowns, `rulesVersion`. The roll is persisted before returning and is returned only to authorised callers; `PRIVATE` rolls are not sent to unauthorised users. `403 PRIVATE_ROLLS_NOT_ALLOWED`, `404 CAMPAIGN_NOT_FOUND`, `404 CHARACTER_NOT_FOUND`, `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`.
+
+## Socket.IO dice
+
+Submit `roll:submit` (`roll:request` alias). Same schemas as REST plus `campaignId`. `core-roll` or `combat-clash`. Persisted, then `roll:new` + `activity:new` (+`combat:new`) to `campaign:<id>` (`PUBLIC`) or `user:<id>` + `gm:<id>` (`PRIVATE`); `roll:error`. See Socket.IO sections and the Dice and Roll Specification.
 
 # 13. RESPONSE CONVENTIONS
 
@@ -281,28 +301,36 @@ Use standard HTTP status codes.
 
 # 15. SOCKET.IO EVENTS
 
-Suggested client events:
+**Phase 0 C23.** Canonical names are implemented; back-compatible aliases retained. Persisted activity is replayed on reconnect; private events are authorised-recipient-only; nothing invented.
+
+**Client → server** (`/` namespace; authenticated session cookie; campaign membership re-verified):
 
 ```text
-campaign:join
-campaign:leave
-chat:send
-roll:request
-activity:request
+campaign:join        # canonical; `join-campaign` alias. payload { campaignId }
+campaign:leave       # leave rooms; clear campaign state. payload { campaignId? }
+chat:send            # payload { campaignId, message (1..2000) }; persisted then broadcast
+roll:submit          # canonical; `roll:request` alias. `core-roll` | `combat-clash` (+`campaignId`); persisted then broadcast
+activity:request     # reconnect/missed-activity replay. payload { campaignId, limit?, cursor?, filter? } -> `activity:history`
 ```
 
-Suggested server events:
+`roll:submit`/`roll:request` share `SocketCoreRollSchema` + `SocketCombatClashSchema` with REST `POST /campaigns/:id/rolls`. `chat:send`, `roll:*`, `activity:request` re-verify campaign membership.
+
+**Server → client:**
 
 ```text
-campaign:joined
-campaign:error
-chat:new
-roll:new
-activity:new
-activity:history
+campaign:joined      # canonical; `chat:joined` alias. { campaignId }
+campaign:error       # canonical; `chat:error` alias for campaign/chat errors
+campaign:left        # after `campaign:leave`. { campaignId }
+chat:error           # alias of `campaign:error` for chat + retained
+roll:error           # roll rejection. (`combat-clash` failures use `roll:error`)
+chat:new             # public chat. persisted-first. room `campaign:<id>`
+activity:new         # unified activity event for chat + roll (+combat-clash). persisted-first. visibility-respected
+activity:history     # response to `activity:request`. { campaignId, activity, nextCursor }
+roll:new             # roll. persisted-first. PUBLIC -> `campaign:<id>`; PRIVATE -> `user:<id>` + `gm:<id>`
+combat:new           # `combat-clash` event (in addition to `roll:new`/`activity:new`). same rooms/visibility
 ```
 
-The final event payloads must be documented before implementation.
+Rooms: `campaign:<id>`, `user:<id>`, `gm:<id>`. `campaign:leave` leaves `campaign:<id>` + `gm:<id>`. **Private rolls/activity are not broadcast to the general campaign room.** **Persisted before broadcast.** `combat-clash` output mirrors REST (`winner`, `marginPercent`, `severity`, `complication`, `requiresGmRuling`, `damage`, breakdown, `rulesVersion`). **C15/C16** apply. **No persisted combat session yet** (`combat:*` for clash events; combat session = Phase 5). REST `POST /campaigns/:id/rolls` (and `POST .../activity/chat`) emit the same `roll:new`/`chat:new`/`activity:new`/`combat:new` when Socket.IO is attached (**C23**); REST response is always returned regardless.
 
 # 16. SOCKET.IO SECURITY
 
@@ -314,6 +342,13 @@ The final event payloads must be documented before implementation.
 - Broadcast private activity only to authorised recipients.
 - Handle disconnects.
 - Allow recovery of missed activity.
+
+## Request safety (Phase 0 C24)
+
+- **Body-size limit:** `express.json` `1mb` + `strict`, `express.urlencoded` `1mb`; oversized → `413 PAYLOAD_TOO_LARGE`; invalid JSON → `400 INVALID_JSON`.
+- **Rate limiting:** in-memory fixed-window on sensitive `POST`s (`/api/auth/*`, `*/rolls`, `*/activity/chat`, `*/invitations/:code/join`; 15-min window for auth/join; 1-min for rolls/chat); `429 RATE_LIMITED` + `Retry-After`. Socket `chat:send`/`roll:*` rely on membership re-checks. *Not distributed; production may swap for shared store.*
+- **Idempotency keys:** `Idempotency-Key` header (or `idempotencyKey` in body) on `POST .../rolls`, `POST .../activity/chat`, and socket `chat:send`/`roll:submit`/`roll:request`; safe replay (`Idempotency-Replayed`, no duplicate `Activity`); same key + different body → `409 IDEMPOTENCY_CONFLICT`; 24h TTL; persisted-before-broadcast; in-memory (not distributed).
+- **`SESSION_SECRET`:** session security does **not** depend on it. Random 32-byte token; SHA-256 hash at rest; HttpOnly/SameSite=Lax/Secure; `.env.example` + `render.yaml`; `SESSION_SECRET` retained for convention; never commit secrets.
 
 # 17. PAGINATION
 

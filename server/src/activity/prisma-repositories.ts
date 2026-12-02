@@ -1,5 +1,15 @@
 import { Prisma, PrismaClient } from "@prisma/client";
-import type { ActivityRepositories, ChatActivityRecord } from "./types.js";
+import type { ActivityCursor, ActivityFilter, ActivityRepositories, ChatActivityRecord } from "./types.js";
+
+function cursorWhere(cursor?: ActivityCursor): Prisma.ActivityWhereInput | undefined {
+  if (!cursor) return undefined;
+  return {
+    OR: [
+      { createdAt: { lt: cursor.createdAt } },
+      { createdAt: cursor.createdAt, id: { lt: cursor.id } }
+    ]
+  };
+}
 
 export function createPrismaActivityRepositories(prisma: PrismaClient): ActivityRepositories {
   return {
@@ -9,11 +19,11 @@ export function createPrismaActivityRepositories(prisma: PrismaClient): Activity
           campaignId,
           type: "CHAT",
           visibility: "PUBLIC",
-          ...(cursor ? { id: { not: cursor } } : {})
+          ...(cursorWhere(cursor) ? { AND: [cursorWhere(cursor)!] } : {})
         },
         include: { user: { select: { username: true } } },
-        orderBy: { createdAt: "desc" },
-        take: limit
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: limit + 1
       });
       return records.map((record) => ({
         id: record.id,
@@ -59,16 +69,20 @@ export function createPrismaActivityRepositories(prisma: PrismaClient): Activity
         content, createdAt: record.createdAt
       };
     },
-    listRollCampaign: async (campaignId, userId, gmId, limit, cursor) => {
+    listRollCampaign: async (campaignId, userId, isGm, limit, cursor, filter = "ALL") => {
+      const visibilityWhere: Prisma.ActivityWhereInput = {
+        OR: [{ visibility: "PUBLIC" }, { userId }, ...(isGm ? [{ visibility: "PRIVATE" as const }] : [])]
+      };
+      const keysetWhere = cursorWhere(cursor);
       const records = await prisma.activity.findMany({
         where: {
           campaignId,
-          ...(cursor ? { id: { not: cursor } } : {}),
-          OR: [{ visibility: "PUBLIC" }, { userId }, ...(gmId === userId ? [{ visibility: "PRIVATE" as const }] : [])]
+          ...(filter === "ALL" ? {} : { type: filter }),
+          AND: [visibilityWhere, ...(keysetWhere ? [keysetWhere] : [])]
         },
         include: { user: { select: { username: true } } },
-        orderBy: { createdAt: "desc" },
-        take: limit
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: limit + 1
       });
       return records.map((record) => ({
         id: record.id, campaignId: record.campaignId, userId: record.userId,

@@ -1,12 +1,12 @@
 # IMMORTAL CULTIVATION
 # GitHub Copilot Agent Instructions
 
-**Project:** Immortal Cultivation — Online Tabletop Roleplaying Game Platform  
+**Project:** Immortal Cultivation â€” Online Tabletop Roleplaying Game Platform  
 **Document:** Main Development Instructions  
 **Version:** 1.0  
 **Status:** Initial Development Blueprint  
 **Target Hosting:** Render  
-**Repository Instruction:** Save this file as `COPILOT_INSTRUCTIONS.md` in the root of the repository.
+**Repository Instruction:** Save this file as `COPILOT_INSTRUCTIONS.md` in the root of the repository. `Instructions.md` is a thin alias (P0.21); **canonical is `COPILOT_INSTRUCTIONS.md`.** Rules conflicts: `docs/game_rules/CONFLICT_REGISTER.md`. Body Cultivator Manual is **playtest**; Cultivator's Codex governs over Core; Body governs body; **nothing invented.**
 
 ---
 
@@ -1036,7 +1036,7 @@ Each phase must produce a working and testable result.
 
 ---
 
-# PHASE 0 — PROJECT PREPARATION AND PLANNING
+# PHASE 0 â€” PROJECT PREPARATION AND PLANNING
 
 ## Objective
 
@@ -1059,54 +1059,54 @@ Prepare the repository and establish the architecture before implementation begi
 
 ```text
 immortal-cultivation/
-│
-├── COPILOT_INSTRUCTIONS.md
-├── README.md
-├── .gitignore
-├── .env.example
-│
-├── client/
-│   ├── src/
-│   │   ├── app/
-│   │   ├── components/
-│   │   ├── pages/
-│   │   ├── features/
-│   │   ├── hooks/
-│   │   ├── services/
-│   │   ├── styles/
-│   │   └── main.tsx
-│   └── package.json
-│
-├── server/
-│   ├── src/
-│   │   ├── config/
-│   │   ├── middleware/
-│   │   ├── routes/
-│   │   ├── controllers/
-│   │   ├── services/
-│   │   ├── repositories/
-│   │   ├── sockets/
-│   │   ├── validation/
-│   │   └── index.ts
-│   ├── prisma/
-│   │   └── schema.prisma
-│   └── package.json
-│
-├── shared/
-│   ├── types/
-│   ├── schemas/
-│   └── rules/
-│
-├── docs/
-│   ├── architecture/
-│   ├── database/
-│   ├── api/
-│   ├── game-rules/
-│   └── development/
-│
-└── tests/
-    ├── integration/
-    └── e2e/
+â”‚
+â”œâ”€â”€ COPILOT_INSTRUCTIONS.md
+â”œâ”€â”€ README.md
+â”œâ”€â”€ .gitignore
+â”œâ”€â”€ .env.example
+â”‚
+â”œâ”€â”€ client/
+â”‚   â”œâ”€â”€ src/
+â”‚   â”‚   â”œâ”€â”€ app/
+â”‚   â”‚   â”œâ”€â”€ components/
+â”‚   â”‚   â”œâ”€â”€ pages/
+â”‚   â”‚   â”œâ”€â”€ features/
+â”‚   â”‚   â”œâ”€â”€ hooks/
+â”‚   â”‚   â”œâ”€â”€ services/
+â”‚   â”‚   â”œâ”€â”€ styles/
+â”‚   â”‚   â””â”€â”€ main.tsx
+â”‚   â””â”€â”€ package.json
+â”‚
+â”œâ”€â”€ server/
+â”‚   â”œâ”€â”€ src/
+â”‚   â”‚   â”œâ”€â”€ config/
+â”‚   â”‚   â”œâ”€â”€ middleware/
+â”‚   â”‚   â”œâ”€â”€ routes/
+â”‚   â”‚   â”œâ”€â”€ controllers/
+â”‚   â”‚   â”œâ”€â”€ services/
+â”‚   â”‚   â”œâ”€â”€ repositories/
+â”‚   â”‚   â”œâ”€â”€ sockets/
+â”‚   â”‚   â”œâ”€â”€ validation/
+â”‚   â”‚   â””â”€â”€ index.ts
+â”‚   â”œâ”€â”€ prisma/
+â”‚   â”‚   â””â”€â”€ schema.prisma
+â”‚   â””â”€â”€ package.json
+â”‚
+â”œâ”€â”€ shared/
+â”‚   â”œâ”€â”€ types/
+â”‚   â”œâ”€â”€ schemas/
+â”‚   â””â”€â”€ rules/
+â”‚
+â”œâ”€â”€ docs/
+â”‚   â”œâ”€â”€ architecture/
+â”‚   â”œâ”€â”€ database/
+â”‚   â”œâ”€â”€ api/
+â”‚   â”œâ”€â”€ game-rules/
+â”‚   â””â”€â”€ development/
+â”‚
+â””â”€â”€ tests/
+    â”œâ”€â”€ integration/
+    â””â”€â”€ e2e/
 ```
 
 Adjust this structure if there is a clear technical reason.
@@ -1122,7 +1122,7 @@ Adjust this structure if there is a clear technical reason.
 
 ---
 
-# PHASE 1 — APPLICATION FOUNDATION AND VISUAL FRAMEWORK
+# PHASE 1 â€” APPLICATION FOUNDATION AND VISUAL FRAMEWORK
 
 ## Objective
 
@@ -1181,7 +1181,7 @@ The pages should be navigable, even if their functionality is not yet implemente
 
 ---
 
-# PHASE 2 — DATABASE AND AUTHENTICATION
+# PHASE 2 â€” DATABASE AND AUTHENTICATION
 
 ## Objective
 
@@ -1232,7 +1232,7 @@ These are proposed endpoint names. Keep endpoint naming consistent throughout th
 
 ---
 
-# PHASE 3 — PERSONAL CHARACTER LIBRARY
+# PHASE 3 â€” PERSONAL CHARACTER LIBRARY
 
 ## Objective
 
@@ -1289,7 +1289,7 @@ POST   /api/characters/:id/duplicate
 
 ---
 
-# PHASE 4 — CHARACTER CREATION WIZARD AND GAME RULES FOUNDATION
+# PHASE 4 â€” CHARACTER CREATION WIZARD AND GAME RULES FOUNDATION
 
 ## Objective
 
@@ -1380,7 +1380,7 @@ This sequence is provisional and must be reconciled with the official rules.
 
 ---
 
-# PHASE 5 — CAMPAIGN MANAGEMENT AND MEMBERSHIP
+# PHASE 5 â€” CAMPAIGN MANAGEMENT AND MEMBERSHIP
 
 ## Objective
 
@@ -1446,7 +1446,7 @@ DELETE /api/invitations/:id
 
 ---
 
-# PHASE 6 — CAMPAIGN CHARACTER COPIES
+# PHASE 6 â€” CAMPAIGN CHARACTER COPIES
 
 ## Objective
 
@@ -1501,7 +1501,7 @@ Use a database transaction where appropriate.
 
 ---
 
-# PHASE 7 — CAMPAIGN CHAT AND REAL-TIME ACTIVITY
+# PHASE 7 â€” CAMPAIGN CHAT AND REAL-TIME ACTIVITY
 
 ## Objective
 
@@ -1565,7 +1565,7 @@ flowchart TD
 
 ---
 
-# PHASE 8 — DICE ROLL SYSTEM
+# PHASE 8 â€” DICE ROLL SYSTEM
 
 ## Objective
 
@@ -1665,7 +1665,7 @@ Private rolls must not be included in public campaign broadcasts.
 
 ---
 
-# PHASE 9 — COMBINED CAMPAIGN CHAT AND ROLL EXPERIENCE
+# PHASE 9 â€” COMBINED CAMPAIGN CHAT AND ROLL EXPERIENCE
 
 ## Objective
 
@@ -1712,7 +1712,7 @@ Avoid forcing users to navigate to separate pages every time they want to chat o
 
 ---
 
-# PHASE 10 — GAME RULES UTILITIES AND CHARACTER PROGRESSION
+# PHASE 10 â€” GAME RULES UTILITIES AND CHARACTER PROGRESSION
 
 ## Objective
 
@@ -1766,7 +1766,7 @@ Do not assume that every character follows the same cultivation path.
 
 ---
 
-# PHASE 11 — GM TOOLS AND QUALITY-OF-LIFE FEATURES
+# PHASE 11 â€” GM TOOLS AND QUALITY-OF-LIFE FEATURES
 
 ## Objective
 
@@ -1800,7 +1800,7 @@ These are optional features and should be prioritised according to actual useful
 
 ---
 
-# PHASE 12 — TESTING, SECURITY REVIEW, AND VERSION 1 RELEASE
+# PHASE 12 â€” TESTING, SECURITY REVIEW, AND VERSION 1 RELEASE
 
 ## Objective
 
@@ -1992,25 +1992,29 @@ Suggested events:
 ## Client to server
 
 ```text
-campaign:join
+campaign:join        # canonical; `join-campaign` alias
 campaign:leave
 chat:send
-roll:request
+roll:submit          # canonical; `roll:request` alias. core-roll | combat-clash
 activity:request
 ```
 
 ## Server to client
 
 ```text
-campaign:joined
-campaign:error
+campaign:joined      # canonical; `chat:joined` alias
+campaign:error       # canonical; `chat:error` alias
+campaign:left
 chat:new
 roll:new
 activity:new
 activity:history
+combat:new           # combat-clash (Phase 0 C23)
+roll:error
+chat:error
 ```
 
-These are suggested names, not a requirement to use every event immediately.
+Names are aligned with the implementation (Phase 0 C23); listed aliases retained for compatibility. `activity:request` retrieves missed/persisted activity on reconnect. `roll:submit`/`roll:request` share validation with REST `POST /campaigns/:id/rolls`. REST roll/chat submissions also emit the same `*:new`/`activity:new`/`combat:new` when Socket.IO is attached. No persisted combat session yet (combat session = Phase 5); `combat:new` is a combat-clash event.
 
 ## Socket.IO rules
 

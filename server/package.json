@@ -14,6 +14,7 @@
     "prisma:migrate:deploy": "prisma migrate deploy"
   },
   "dependencies": {
+    "@immortal-cultivation/shared": "*",
     "@prisma/client": "^6.0.1",
     "bcryptjs": "^3.0.2",
     "express": "^4.21.1",

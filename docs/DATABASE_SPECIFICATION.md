@@ -38,6 +38,27 @@ The database must preserve data integrity and enforce appropriate relationships.
 7. Use transactions for related operations.
 8. Avoid unnecessary duplication.
 9. Validate JSON data before saving.
+
+## Foreign keys and `onDelete` (Phase 0 C25)
+
+Every reference must be a real FK; no dangling IDs. `onDelete` policy is explicit per relation (not defaulted blindly):
+
+| Relation | `onDelete` | Rationale |
+|---|---|---|
+| `Campaign.ownerId` → `User.id` | **Restrict** | Owner must remain a GM and cannot be removed (app); prevent deleting an owning user. `CampaignMember.user` cascade still removes memberships elsewhere. |
+| `CampaignMember.campaignId` → `Campaign.id` / `.userId` → `User.id` | Cascade | membership ends with campaign or user |
+| `CampaignInvitation.campaignId` → `Campaign.id` | Cascade | invites die with campaign |
+| `CampaignInvitation.createdById` → `User.id` | Cascade | invitations are not critical user data |
+| `PersonalCharacter.ownerId` → `User.id` | Cascade | personal library belongs to user |
+| `CampaignCharacter.campaignId` → `Campaign.id` / `.ownerId` → `User.id` | Cascade | campaign copy belongs to campaign |
+| `CampaignCharacter.sourcePersonalCharacterId` → `PersonalCharacter.id` | **SetNull** | **campaign copies are independent; never delete a copy; clear source ref if personal removed** |
+| `CharacterHistory.campaignCharacterId`/`.personalCharacterId` → …`id` (nullable) | Cascade | history follows its subject |
+| `CharacterHistory.userId` → `User.id` | Cascade | — |
+| `Activity.campaignId` → `Campaign.id` / `.userId` → `User.id` | Cascade | activity belongs to campaign |
+| `Activity.characterId` → `CampaignCharacter.id` (nullable) | **SetNull** | **don't delete activity; clear reference if character removed** |
+| `Session.userId` → `User.id` | Cascade | — |
+
+**Soft deletion** (`deletedAt`) is used for `PersonalCharacter` and `CampaignCharacter`; `Campaign` uses `archivedAt`. App never hard-deletes those; `CampaignMember.removeMember` hard-removes membership only. FK `SetNull`/`Cascade` covers hard cascades (e.g. campaign removal). **Character copies remain independent**; `sourcePersonalCharacterId` is a nullable reference, not ownership. **Campaign deletion** removes its own members/invitations/characters/activity via FK cascade; **does not touch personal characters or other campaigns**.
 10. Never rely on frontend validation alone.
 
 # 3. USER MODEL
@@ -264,6 +285,14 @@ At minimum, consider:
 - Invitation code hash.
 
 Use composite indexes where they improve common queries.
+
+## Added indexes (Phase 0 C25 + C8 keyset)
+
+- `Campaign(ownerId)`, `CampaignInvitation(createdById)`, `CampaignInvitation(campaignId)`, `CampaignInvitation(expiresAt)`, `CampaignInvitation(codeHash @unique)`.
+- `CampaignCharacter(sourcePersonalCharacterId)`, `CampaignCharacter(campaignId)`, `CampaignCharacter(ownerId)`, `CampaignCharacter(updatedAt)`, `CampaignMember(campaignId,userId @unique)`, `CampaignMember(userId)`.
+- `Activity(characterId)`, `Activity(campaignId, createdAt DESC, id DESC)` (keyset pagination), `Activity(campaignId)`, `Activity(createdAt)`.
+- `CharacterHistory(campaignCharacterId, createdAt)`, `CharacterHistory(personalCharacterId, createdAt)`, `CharacterHistory(createdAt)`, `CharacterHistory(userId)`.
+- FKs themselves are indexed by Postgres where not already covered.
 
 # 14. DATA OWNERSHIP AND DELETION
 

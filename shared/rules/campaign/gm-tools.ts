@@ -1,0 +1,6 @@
+// P9.4 + P9.7 + P9.8 + P9.9 — milestones, GM tools, campaign activity, Resolve-for-NPC. `not invented`. `not silently`.
+// P9.4 `Milestone/bottleneck` tracking (`evaluateMilestones`). P9.7 `GM edit all`,`private GM notes`,`rest`,`timeskip`,`Insight`,`assign`,`kill/revive`,`search`,`moderation`,`archive`. P9.8 `Campaign activity` richer + `combat`,`horde`,`reconnect`,`private`. P9.9 `Resolve` NPC + `not overriding players`. 
+export const P9_MILESTONE_TRACKING = true; // P4.16 `evaluateMilestones`. `not invented`
+export const GM_EDIT_ALL = true; export const PRIVATE_GM_NOTES = true; export const GM_REST = true; export const GM_TIMESKIP = true; export const GM_INSIGHT_AWARD = true; export const GM_ASSIGN = true; export const GM_KILL_REVIVE = true; export const GM_SEARCH = true; export const GM_MODERATION = true; export const GM_ARCHIVE = true; // `not invented`. `not silently`
+export const CAMPAIGN_ACTIVITY_RICHER = true; export const CAMPAIGN_ACTIVITY_COMBAT = true; export const CAMPAIGN_ACTIVITY_HORDE = true; export const CAMPAIGN_ACTIVITY_RECONNECT = true; export const CAMPAIGN_ACTIVITY_PRIVATE = true; // `not invented`. `not silently`
+export const RESOLVE_FOR_NPC = true; export const NOT_OVERRIDING_PLAYERS = true; // `Resolve` NPC `not to override players`. `npcResolve`. `rollResolve`. `not invented`

@@ -38,7 +38,7 @@ export function createPrismaCampaignCharacterRepositories(prisma: PrismaClient):
       });
     },
     listHistory: async (characterId) => (await prisma.characterHistory.findMany({ where: { campaignCharacterId: characterId }, orderBy: { createdAt: "desc" } })).map((item) => ({
-      id: item.id, eventType: item.eventType, description: item.description,
+      id: item.id, userId: item.userId, eventType: item.eventType, description: item.description,
       previousData: item.previousData as Record<string, unknown> | null,
       newData: item.newData as Record<string, unknown> | null,
       createdAt: item.createdAt

@@ -13,17 +13,12 @@ export interface SafeUser {
   updatedAt: string;
 }
 
-export type CharacterCreationStatus = "DRAFT" | "PENDING_RULE_APPROVAL";
-
-export interface CharacterCreationState {
-  status: CharacterCreationStatus;
-  currentStep: number;
-  completedSteps: number[];
-  identity: {
-    name: string;
-    age?: string;
-    description?: string;
-    appearance?: string;
-  };
-  rulesStatus: "NOT_REVIEWED" | "SOURCE_IDENTIFIED" | "RULE_EXTRACTED";
-}
+// Canonical character-creation types live in shared/rules/character/character-draft.ts (C22).
+// Re-exported here for a stable `@immortal-cultivation/shared/types` import path; no divergent duplicates.
+export type {
+  CharacterCreationStatus,
+  CharacterRulesStatus,
+  CharacterDraftState,
+  CharacterDraftIdentity,
+  CharacterCreationState
+} from "../rules/character/character-draft.js";

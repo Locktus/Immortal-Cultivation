@@ -1,5 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
 
+// C24 / P0.19 note: sessions do NOT depend on `SESSION_SECRET`. A cryptographically random 32-byte
+// token is generated per session (`randomBytes(32)`); only its SHA-256 hash is stored; the cookie is
+// HttpOnly + SameSite=Lax + Secure (production). `SESSION_SECRET` in env/render is retained for
+// deployment convention/compatibility; no secret-keyed signing uses it. Never commit a real secret.
 export const SESSION_COOKIE_NAME = "ic_session";
 export const SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 

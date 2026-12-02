@@ -24,7 +24,7 @@ export function createPrismaCampaignRepositories(prisma: PrismaClient): Campaign
       return members.map((member) => ({ ...member, username: member.user.username }));
     },
     removeMember: async (campaignId, userId) => {
-      const result = await prisma.campaignMember.deleteMany({ where: { campaignId, userId, role: "PLAYER" } });
+      const result = await prisma.campaignMember.deleteMany({ where: { campaignId, userId } });
       return result.count === 1;
     },
     changeRole: async (campaignId, userId, role) => prisma.campaignMember.update({

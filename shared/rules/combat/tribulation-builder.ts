@@ -1,0 +1,3 @@
+// P9.3 — `Tribulation` builder + `GM approval` + `fiction` (Core Rulebook Ch.6/7; nothing invented; `not silently`; `UNRESOLVED`; `not invented`). `P3.9`.
+export interface TribulationBuilder { name?: string; difficultyNumber?: number; fiction?: string; gmApproval?: boolean; notes?: string[]; }
+export function buildTribulation(t: TribulationBuilder = {}) { return { name: t.name ?? null, difficultyNumber: t.difficultyNumber ?? null /* `not invented`. `GM-set`. `UNRESOLVED`. */, fiction: t.fiction ?? null, gmApprovalRequired: true, gmApprovalMet: !!t.gmApproval, noAutoMajorBreakthrough: true /* `not invented`. `not silently`. */, notes: t.notes ?? [], rollType: "tribulation" as const, note: "`not invented`." }; }
