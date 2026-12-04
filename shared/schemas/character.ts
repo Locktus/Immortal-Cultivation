@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { CharacterCreationStatusSchema, CharacterRulesStatusSchema, CharacterDraftStateSchema } from "./character-draft.js";
 import { ClaimSchema } from "./catalog-item.js";
+import { CharacterSheetDataSchema } from "./character-sheet.js";
 
 // P1.15 / P1.16 — canonical `Character` + validated `characterData` (Core Ch.4/5; shared `RankedValue`; `not invented`).
 // P1.15 is a superset; current server `characterData` free JSON + `creation` + `progression` validated; unknown keys rejected (`.strict()`).
@@ -34,7 +35,10 @@ export const CreationSchema = z.object({
   rulesStatusNote: z.string().optional()
 }).passthrough(); // `COMPLETE` + `draft` re-validated server-side `calculateCharacterCreation`; no invented
 
-// Canonical validated `characterData`. `.strict()` rejects unknown top-level keys; known fields typed. (`PENDING_RULE_APPROVAL`/`COMPLETE`.)
+// Canonical validated `characterData`. Known fields are typed; UNKNOWN KEYS ARE ALLOWED (`.passthrough()`)
+// so players/GMs can add custom attributes, sections, techniques, equipment slots, custom properties, etc.
+// WITHOUT a database migration or source change (docs/WireFrame/UI_Implementation.md §2 + §9).
+// The extensible character sheet lives in `sheet`. (`PENDING_RULE_APPROVAL`/`COMPLETE`.)
 export const CharacterDataSchema = z.object({
   description: z.string().optional(),
   creation: CreationSchema.optional(),
@@ -48,8 +52,9 @@ export const CharacterDataSchema = z.object({
   identity: z.record(z.unknown()).optional(),
   notes: z.string().max(5000).optional(),
   rulesVersion: z.string().trim().max(60).optional(),
+  sheet: CharacterSheetDataSchema.optional(), // extensible sheet data: custom fields/sections/resources/techniques/equipment/inventory/history
   // `equipment`,`weaponProficiency`,`techniques`,`arts`,`spells`,`bodyManual`,`wealth`,`crafting`,`treasures`,`history` canonical = P2/P5/P6/P8; not invented
-}).strict();
+}).passthrough();
 
 export const CharacterSchema = z.object({
   id: z.string().trim().min(1),

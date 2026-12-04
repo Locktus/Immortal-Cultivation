@@ -3,11 +3,11 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 
 const mainLinks = [
   { to: "/dashboard", label: "Dashboard" },
-  { to: "/characters", label: "My Characters" },
-  { to: "/campaigns", label: "My Campaigns" },
+  { to: "/characters", label: "Characters" },
+  { to: "/campaigns", label: "Campaigns" },
   { to: "/campaigns/new", label: "Create Campaign" },
   { to: "/campaigns/join", label: "Join Campaign" },
-  { to: "/settings", label: "Account Settings" }
+  { to: "/settings", label: "Account" }
 ];
 
 export function AppShell() {

@@ -1,0 +1,163 @@
+// Client-local mirror of shared `CharacterSheetData` (docs/WireFrame/UI_Implementation.md).
+// Data-driven model: reusable shapes, stable IDs, configurable types, custom metadata.
+// Kept in sync with shared/schemas/character-sheet.ts; server re-validates with Zod.
+
+export type SheetFieldType = "text" | "number" | "boolean" | "longText" | "select";
+
+export interface SheetSelectOption { id: string; label: string; }
+
+export interface SheetField {
+  id: string;
+  name: string;
+  fieldType: SheetFieldType;
+  value?: unknown;
+  description?: string;
+  category?: string;
+  order: number;
+  options?: SheetSelectOption[];
+  source: "manual" | "calculated";
+  formula?: string;
+  contributingFieldIds?: string[];
+  sectionId?: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface SheetSection {
+  id: string;
+  name: string;
+  order: number;
+  description?: string;
+  fields: SheetField[];
+  metadata?: Record<string, unknown>;
+}
+
+export interface SheetResource {
+  id: string;
+  name: string;
+  current: number;
+  max?: number;
+  description?: string;
+  order: number;
+  metadata?: Record<string, unknown>;
+}
+
+export interface SheetTechniqueCategory { id: string; name: string; }
+
+export interface SheetTechnique {
+  id: string;
+  name: string;
+  description?: string;
+  categoryId?: string;
+  rank?: string;
+  requirements?: string;
+  effects?: string;
+  notes?: string;
+  order: number;
+  properties: SheetField[];
+  metadata?: Record<string, unknown>;
+}
+
+export interface SheetEquipmentSlot {
+  id: string;
+  name: string;
+  description?: string;
+  order: number;
+  acceptedSlotTypes?: string[];
+  metadata?: Record<string, unknown>;
+}
+
+export interface SheetItemCategory { id: string; name: string; }
+
+export interface SheetInventoryItem {
+  id: string;
+  name: string;
+  description?: string;
+  quantity: number;
+  categoryId?: string;
+  weight?: number;
+  value?: number;
+  rarity?: string;
+  notes?: string;
+  order: number;
+  properties: SheetField[];
+  slotTypes?: string[];
+  equippedSlotIds: string[];
+  metadata?: Record<string, unknown>;
+}
+
+export interface SheetHistoryEntry {
+  id: string;
+  title: string;
+  description?: string;
+  date: string;
+  category?: string;
+  author?: string;
+  relatedElement?: string;
+  source: "manual" | "automatic";
+  order: number;
+  metadata?: Record<string, unknown>;
+}
+
+export interface CharacterSheetData {
+  sections: SheetSection[];
+  resources: SheetResource[];
+  techniques: SheetTechnique[];
+  techniqueCategories: SheetTechniqueCategory[];
+  equipmentSlots: SheetEquipmentSlot[];
+  inventory: SheetInventoryItem[];
+  itemCategories: SheetItemCategory[];
+  history: SheetHistoryEntry[];
+  subtitle?: string;
+  portrait?: string;
+  metadata?: Record<string, unknown>;
+}
+
+export const FIELD_TYPES: SheetFieldType[] = ["text", "number", "boolean", "longText", "select"];
+
+export function newId(): string {
+  const c = globalThis.crypto;
+  if (c && typeof c.randomUUID === "function") return c.randomUUID();
+  return `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function emptySheet(): CharacterSheetData {
+  return { sections: [], resources: [], techniques: [], techniqueCategories: [], equipmentSlots: [], inventory: [], itemCategories: [], history: [] };
+}
+
+export function readSheet(characterData: Record<string, unknown> | undefined): CharacterSheetData {
+  const raw = (characterData?.sheet ?? {}) as Partial<CharacterSheetData>;
+  return {
+    ...emptySheet(),
+    ...raw,
+    sections: Array.isArray(raw.sections) ? raw.sections : [],
+    resources: Array.isArray(raw.resources) ? raw.resources : [],
+    techniques: Array.isArray(raw.techniques) ? raw.techniques : [],
+    techniqueCategories: Array.isArray(raw.techniqueCategories) ? raw.techniqueCategories : [],
+    equipmentSlots: Array.isArray(raw.equipmentSlots) ? raw.equipmentSlots : [],
+    inventory: Array.isArray(raw.inventory) ? raw.inventory : [],
+    itemCategories: Array.isArray(raw.itemCategories) ? raw.itemCategories : [],
+    history: Array.isArray(raw.history) ? raw.history : []
+  };
+}
+
+export function sorted<T>(items: T[]): T[] {
+  return [...items].sort((a, b) => (((a as { order?: number }).order ?? 0) - ((b as { order?: number }).order ?? 0)));
+}
+
+// Re-index `order` 0..n-1 in place order. Returns new array.
+export function reindex<T extends { order: number }>(items: T[]): T[] {
+  return items.map((item, index) => ({ ...item, order: index }));
+}
+
+// Example default slots for initial testing (spec §6.1) — illustrative, NOT permanent rules.
+export const EXAMPLE_EQUIPMENT_SLOTS: Array<Pick<SheetEquipmentSlot, "name">> = [
+  { name: "Head" }, { name: "Body" }, { name: "Main Hand" }, { name: "Off Hand" },
+  { name: "Hands" }, { name: "Feet" }, { name: "Accessory" }, { name: "Additional Accessory" }
+];
+
+export function fieldDisplayValue(field: SheetField): string {
+  const v = field.value;
+  if (v === undefined || v === null || v === "") return "—";
+  if (typeof v === "boolean") return v ? "Yes" : "No";
+  return String(v);
+}

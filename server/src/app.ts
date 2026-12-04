@@ -17,6 +17,7 @@ import { rollCultivationCheck, rollBreakthrough, rollTribulation, rollMindScatte
 import { applyRest } from "@immortal-cultivation/shared";
 import { assessFictionFirst, makeGmRuling, type GmRuling } from "@immortal-cultivation/shared";
 import { insightFromExceptional } from "@immortal-cultivation/shared";
+import { applyHouseRuleTestValues } from "@immortal-cultivation/shared";
 // Phase 4
 import { computeDCR, runTimeskip, applyMinorBreakthrough, applyMajorBreakthroughToCharacter, applyStageXP, goldenCore, nascentSoul, setDao, computeLifespan, type RealmState } from "@immortal-cultivation/shared";
 import { learnTechnique, rollLearning, advanceMastery, recomputeSEForMastery, foldIn, selfAuthoredMoveOrSpell, switchTechnique } from "@immortal-cultivation/shared";
@@ -75,6 +76,8 @@ import { makeCampaignRuling } from "@immortal-cultivation/shared";
 import { campaignSettings } from "@immortal-cultivation/shared";
 
 // P3.11 GM ruling store (`not invented`; recorded; not persisted to DB here). 
+// `HOUSE_RULE` test values (user-authorized; NOT official; `not silently`; `not invented`→`HOUSE_RULE`; source-backed unchanged). 
+
 const gmRulings: GmRuling[] = [];
 
 // P5.1 `Combat` store; `not invented`; persist-before-broadcast; reconnect; private/public; `not silently`. (No Postgres here.)
@@ -97,6 +100,7 @@ import {
 import type { AuthRepositories, AuthUser } from "./auth/types.js";
 import { createPrismaCharacterRepositories } from "./characters/prisma-repositories.js";
 import type { CharacterRepositories, PersonalCharacterRecord } from "./characters/types.js";
+import { diffSheetEvents } from "./characters/sheet-history.js";
 import { ancestries, backgrounds, physiques, rank1Spells, startingMartialArts } from "./rules/character-creation.js";
 import { calculateCharacterCreation } from "./rules/character-calculations.js";
 import { createPrismaCampaignRepositories } from "./campaigns/prisma-repositories.js";
@@ -580,6 +584,9 @@ export function createApp(repositories?: AuthRepositories, characterRepositories
   app.post("/api/rules/campaign/settings", (request, response) => { response.json(campaignSettings(request.body)); }); // P9.6 `not invented`. `not silently`
   // P9.7 `GM edit all`... shared flags `GM_*`; `not invented`. `not silently`. P9.8 `Campaign activity`. `not invented`. P9.9 `Resolve` NPC `not overriding players` `POST /api/rules/combat/npc` op=resolve `P5.17`. `not invented`. 
 
+  // `HOUSE_RULE` test values (user-authorized; NOT official; `not silently`; `not invented`→`HOUSE_RULE`; `not invented`). 
+  app.get("/api/rules/house-rules", (_request, response) => { response.json(applyHouseRuleTestValues()); });
+
   app.post("/api/rules/progression/spirit-dcr", (request, response) => {
     try {
       const dcr = calculateSpiritDCR(request.body as {
@@ -848,6 +855,10 @@ export function createApp(repositories?: AuthRepositories, characterRepositories
     }
     // P2.7 (C7/C9): `CharacterHistory` `UPDATED` snapshots.
     await characters.addHistory(characterId, owner.id, "UPDATED", "Personal character updated", existing ? { name: existing.name, characterData: existing.characterData, rulesVersion: existing.rulesVersion } : undefined, { name: character.name, characterData: character.characterData, rulesVersion: character.rulesVersion });
+    // Granular append-only events for the extensible sheet (docs/WireFrame/UI_Implementation.md §7).
+    for (const event of diffSheetEvents(existing?.characterData ?? null, character.characterData)) {
+      await characters.addHistory(characterId, owner.id, event.type, event.description, event.previous, event.next);
+    }
     response.json({ character: safeCharacter(character) });
   });
 
