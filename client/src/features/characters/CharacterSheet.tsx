@@ -205,7 +205,7 @@ export function CharacterSheet() {
           <div className="sheet-content" role="tabpanel">
             {activeTab === "stats" && (
               <>
-                <StatsTab sheet={sheet} onChange={(next) => updateSheet(() => next)} />
+                <StatsTab sheet={sheet} starting={derived ? { strength: derived.strength, agility: derived.agility, willpower: derived.willpower } : undefined} onChange={(next) => updateSheet(() => next)} />
 
                 <details className="sheet-section sheet-rules-details">
                   <summary>Rules-derived values (calculated)</summary>

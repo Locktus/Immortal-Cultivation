@@ -97,6 +97,19 @@ describe("extensible character sheet", () => {
     expect(slotNames).toEqual(["Head", "Left Arm", "Right Arm", "Boot", "Legs", "Chest", "Belt", "Accessory", "Additional Accessory"]);
   });
 
+  it("edits a core stat on the Stats tab and persists it in sheet metadata", async () => {
+    let lastPatch: unknown;
+    setupFetch((b) => { lastPatch = b; });
+    renderSheet();
+    await screen.findByRole("heading", { name: "Test Hero" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Raise Strength" }));
+    await waitFor(() => {
+      const body = lastPatch as any;
+      expect(body?.characterData?.sheet?.metadata?.core?.numbers?.Strength).toBe(1);
+    });
+  });
+
   it("adds a manual journey entry on the History tab (bibliography & personal journey, not account history)", async () => {
     let lastPatch: unknown;
     setupFetch((b) => { lastPatch = b; });

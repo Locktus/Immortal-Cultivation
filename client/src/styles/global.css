@@ -292,6 +292,12 @@ h1 { margin: 0; color: var(--cream); font-family: Georgia, "Times New Roman", se
 .sheet-entry { display: grid; gap: 0.5rem; }
 .sheet-entry-body { display: grid; gap: 0.5rem; }
 .sheet-entry-body label, .sheet-field-meta label { display: grid; gap: 0.25rem; color: var(--gold-light); font-size: 0.88rem; }
+.core-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.6rem; }
+.core-cell { display: grid; gap: 0.25rem; min-width: 0; }
+.core-row { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
+.core-row input { flex: 1 1 60px; min-width: 0; width: 60px; }
+.core-tracker { display: grid; gap: 0.3rem; padding: 0.6rem 0; border-bottom: 1px solid var(--border); }
+.core-tracker progress { width: 100%; accent-color: var(--jade); }
 .sheet-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0.6rem; }
 .sheet-slot { border: 1px solid var(--border); border-radius: 4px; padding: 0.5rem; background: var(--ink); display: grid; gap: 0.35rem; }
 .sheet-slot-head { display: flex; gap: 0.3rem; align-items: center; }

@@ -99,6 +99,22 @@ export interface SheetHistoryEntry {
   metadata?: Record<string, unknown>;
 }
 
+// Standard ("core") stats edited on the Stats tab, stored in `sheet.metadata.core`.
+// Numbers are the editable starting snapshot seeded from calculated values (see CoreStats).
+export interface CoreStatTracker {
+  id: string;
+  name: string;
+  rank: string;
+  current: number;
+  max: number;
+}
+
+export interface CoreStatsData {
+  numbers: Record<string, number>;
+  text: Record<string, string>;
+  trackers: CoreStatTracker[];
+}
+
 export interface CharacterSheetData {
   sections: SheetSection[];
   resources: SheetResource[];
