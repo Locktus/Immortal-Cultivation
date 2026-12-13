@@ -293,6 +293,7 @@ h1 { margin: 0; color: var(--cream); font-family: Georgia, "Times New Roman", se
 .core-value { color: var(--cream); }
 .core-row { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
 .core-row input { flex: 1 1 60px; min-width: 0; width: 60px; }
+.core-row strong { flex: 1 1 40px; text-align: center; }
 .core-tracker { display: grid; gap: 0.3rem; padding: 0.6rem 0; border-bottom: 1px solid var(--border); }
 .core-tracker progress { width: 100%; accent-color: var(--jade); }
 .sheet-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0.6rem; }

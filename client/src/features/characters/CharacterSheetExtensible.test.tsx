@@ -112,18 +112,32 @@ describe("extensible character sheet", () => {
     renderSheet();
     await screen.findByRole("heading", { name: "Test Hero" });
 
-    // Derived attributes/talents are calculated by the rules engine, not edited here.
+    // Derived base values render on the sheet; raising a stat records an adjustment over base.
     expect(await screen.findByText("Rank 3 (Average)")).toBeTruthy();
     expect(screen.getAllByText("Superior").length).toBeGreaterThan(0);
-    expect(screen.queryByRole("button", { name: "Raise Strength" })).toBeNull();
     expect(screen.queryByText("Rules-derived values (calculated)")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Raise Strength" }));
+    await waitFor(() => {
+      const body = lastPatch as any;
+      expect(body?.characterData?.sheet?.metadata?.core?.adjustments?.strength).toBe(1);
+      expect(body?.characterData?.sheet?.metadata?.core?.numbers?.Strength).toBeUndefined();
+    });
+    expect(await screen.findByText(/base Rank 3 \(Average\) · adj \+1/)).toBeTruthy();
 
     // Manual resource balances are tracked in sheet.metadata.core (and nothing derived is stored).
     fireEvent.click(screen.getByRole("button", { name: "Raise Spirit Stones" }));
     await waitFor(() => {
       const body = lastPatch as any;
       expect(body?.characterData?.sheet?.metadata?.core?.numbers?.["Spirit Stones"]).toBe(1);
-      expect(body?.characterData?.sheet?.metadata?.core?.numbers?.Strength).toBeUndefined();
+      expect(body?.characterData?.sheet?.metadata?.core?.adjustments?.strength).toBe(1);
+    });
+
+    // Background choices are editable on the sheet.
+    fireEvent.change(screen.getByLabelText("Ancestry"), { target: { value: "Cloud Tribesman" } });
+    await waitFor(() => {
+      const body = lastPatch as any;
+      expect(body?.characterData?.sheet?.metadata?.core?.overrides?.ancestry).toBe("Cloud Tribesman");
     });
   });
 

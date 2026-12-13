@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { newId, type CharacterSheetData, type CoreStatsData, type CoreStatTracker } from "./sheetModel";
 
-// Read-only view assembled by CharacterSheet from the shared rules engine
+// Read-only base view assembled by CharacterSheet from the shared rules engine
 // (creation-calculation preview) plus stored progression/combat/identity data.
+// Every value shown here is a BASE: the effective sheet value is base +
+// the character's own adjustment (sheet.metadata.core.adjustments), so stats
+// stay one consistent sheet while remaining fully adjustable in play.
 export interface DerivedStatsView {
   strength?: number; agility?: number; willpower?: number;
   stamina?: number; physicalDamage?: number; defense?: number;
@@ -17,6 +20,7 @@ export interface DerivedStatsView {
 export interface CharacterStatsView {
   derived?: DerivedStatsView;
   ancestry?: string; background?: string; physique?: string;
+  ancestryOptions?: string[]; backgroundOptions?: string[]; physiqueOptions?: string[];
   age?: string; status?: string; description?: string; appearance?: string;
   path?: string; cultivationChoice?: string; startingTechnique?: string; weapon?: string;
   insight?: number; xp?: number; stage?: string; stageXPProgress?: number;
@@ -49,32 +53,43 @@ function talentRank(value: number): string {
   const rank = Math.min(Math.floor(value), TALENT_RANKS.length - 1);
   return `${TALENT_RANKS[rank]}${value % 1 ? " (+½)" : ""}`;
 }
-function show(value: string | number | undefined, fallback = "Unavailable"): string {
-  return value === undefined || value === "" ? fallback : String(value);
+function numRecord(v: unknown): Record<string, number> {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+  const out: Record<string, number> = {};
+  for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+    if (typeof val === "number" && Number.isFinite(val)) out[k] = val;
+  }
+  return out;
 }
-function pool(current: number | undefined, max: number | undefined): string {
-  if (current === undefined) return show(max);
-  return max === undefined ? String(current) : `${current} / ${max}`;
+function strRecord(v: unknown): Record<string, string> {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+    if (typeof val === "string") out[k] = val;
+  }
+  return out;
 }
 
 // Reads only the manual slice of `sheet.metadata.core`; any derived-bound keys
 // stored by older versions are ignored here and dropped on the next save.
 function readCore(sheet: CharacterSheetData): CoreStatsData {
   const saved = sheet.metadata?.core as Partial<CoreStatsData> | undefined;
+  const allNumbers = numRecord(saved?.numbers);
   const numbers: Record<string, number> = {};
-  for (const name of MANUAL_NUMBERS) {
-    const v = saved?.numbers?.[name];
-    if (typeof v === "number" && Number.isFinite(v)) numbers[name] = v;
-  }
+  for (const name of MANUAL_NUMBERS) if (name in allNumbers) numbers[name] = allNumbers[name];
+  const allText = strRecord(saved?.text);
   const text: Record<string, string> = {};
-  for (const name of MANUAL_TEXT) {
-    const v = saved?.text?.[name];
-    if (typeof v === "string") text[name] = v;
-  }
-  const trackers = Array.isArray(saved?.trackers)
-    ? saved.trackers.map((t) => ({ id: t.id ?? newId(), name: t.name ?? "", rank: t.rank ?? "", current: t.current ?? 0, max: t.max ?? 100 }))
-    : PROGRESS.map((name) => ({ id: name, name, rank: "", current: 0, max: 100 }));
-  return { numbers, text, trackers };
+  for (const name of MANUAL_TEXT) if (name in allText) text[name] = allText[name];
+  return {
+    numbers,
+    text,
+    trackers: Array.isArray(saved?.trackers)
+      ? saved.trackers.map((t) => ({ id: t.id ?? newId(), name: t.name ?? "", rank: t.rank ?? "", current: t.current ?? 0, max: t.max ?? 100 }))
+      : PROGRESS.map((name) => ({ id: name, name, rank: "", current: 0, max: 100 })),
+    adjustments: numRecord(saved?.adjustments),
+    currents: numRecord(saved?.currents),
+    overrides: strRecord(saved?.overrides)
+  };
 }
 
 export function CoreStats({ sheet, onChange, view }: { sheet: CharacterSheetData; onChange: (next: CharacterSheetData) => void; view?: CharacterStatsView }) {
@@ -86,6 +101,16 @@ export function CoreStats({ sheet, onChange, view }: { sheet: CharacterSheetData
   const setNumber = (name: string, value: number) => save({ numbers: { ...core.numbers, [name]: value } });
   const setText = (name: string, value: string) => save({ text: { ...core.text, [name]: value } });
   const setTracker = (id: string, patch: Partial<CoreStatTracker>) => save({ trackers: core.trackers.map((t) => (t.id === id ? { ...t, ...patch } : t)) });
+  const setOverride = (key: string, value: string) => save({ overrides: { ...core.overrides, [key]: value } });
+  const setCurrent = (key: string, value: number) => save({ currents: { ...core.currents, [key]: value } });
+
+  // Effective value = derived base + this character's adjustment (clamped at 0).
+  function effective(key: string, base: number | undefined): number {
+    return Math.max(0, (base ?? 0) + (core.adjustments?.[key] ?? 0));
+  }
+  function setEffective(key: string, value: number, base: number | undefined) {
+    save({ adjustments: { ...core.adjustments, [key]: Math.max(0, value) - (base ?? 0) } });
+  }
 
   function stepper(name: string) {
     const value = core.numbers[name] ?? 0;
@@ -100,7 +125,56 @@ export function CoreStats({ sheet, onChange, view }: { sheet: CharacterSheetData
     );
   }
 
-  function derivedCell(label: string, value: string) {
+  // Derived stat with +/− adjustment: shows effective value and its base.
+  function adjCell(key: string, label: string, base: number | undefined, format: (n: number) => string) {
+    const eff = effective(key, base);
+    const adj = core.adjustments?.[key] ?? 0;
+    return (
+      <div className="core-cell" key={key}><span>{label}</span>
+        <span className="core-row">
+          <button type="button" aria-label={`Lower ${label}`} onClick={() => setEffective(key, eff - 1, base)}>−</button>
+          <strong className="core-value">{format(eff)}</strong>
+          <button type="button" aria-label={`Raise ${label}`} onClick={() => setEffective(key, eff + 1, base)}>+</button>
+        </span>
+        <small>base {base === undefined ? "Unavailable" : format(base)}{adj !== 0 ? ` · adj ${adj > 0 ? "+" : ""}${adj}` : ""}</small>
+      </div>
+    );
+  }
+
+  // Pool with editable current (damage/healing) and adjustable maximum.
+  function poolCell(key: string, label: string, currentView: number | undefined, maxBase: number | undefined) {
+    const max = effective(`${key}Max`, maxBase);
+    const current = core.currents?.[key] ?? currentView ?? max;
+    return (
+      <div className="core-cell" key={key}><span>{label}</span>
+        <span className="core-row">
+          <input type="number" aria-label={`${label} current`} value={current} onChange={(e) => setCurrent(key, Number(e.target.value))} />
+          <span>/</span>
+          <strong className="core-value">{max}</strong>
+          <button type="button" aria-label={`Lower ${label} maximum`} onClick={() => setEffective(`${key}Max`, max - 1, maxBase)}>−</button>
+          <button type="button" aria-label={`Raise ${label} maximum`} onClick={() => setEffective(`${key}Max`, max + 1, maxBase)}>+</button>
+        </span>
+        <small>base max {maxBase === undefined ? "Unavailable" : maxBase}</small>
+      </div>
+    );
+  }
+
+  // Editable text whose starting value comes from the derived/stored view.
+  function textCell(key: string, label: string, viewValue: string | undefined, listId?: string) {
+    return (
+      <label className="core-cell" key={key}>{label}
+        <input list={listId} value={core.overrides?.[key] ?? viewValue ?? ""} onChange={(e) => setOverride(key, e.target.value)} />
+      </label>
+    );
+  }
+  function textAreaCell(key: string, label: string, viewValue: string | undefined) {
+    return (
+      <label className="core-cell" key={key}>{label}
+        <textarea rows={2} value={core.overrides?.[key] ?? viewValue ?? ""} onChange={(e) => setOverride(key, e.target.value)} />
+      </label>
+    );
+  }
+  function infoCell(label: string, value: string) {
     return <div className="core-cell" key={label}><span>{label}</span><strong className="core-value">{value}</strong></div>;
   }
 
@@ -111,45 +185,33 @@ export function CoreStats({ sheet, onChange, view }: { sheet: CharacterSheetData
     setAmounts({ ...amounts, [t.id]: "" });
   }
 
-  const combat: Array<[string, string]> = [
-    ["Stamina", pool(view?.currentStamina, d?.stamina)],
-    ["Physical Damage", show(d?.physicalDamage)],
-    ["Defense", show(d?.defense)],
-    ["Attack Speed", show(d?.attackSpeed)],
-    ["Movement Speed", show(d?.movementSpeed)],
-    ["Spirit Energy (pool)", pool(view?.currentSE, d?.spiritEnergy)],
-    ["Spirit Energy Control", show(d?.spiritEnergyControl)],
-    ["Soul Defense", show(d?.soulDefense)],
-    ["Soul Strength", show(d?.soulStrength)],
-    ["Soul Track", pool(view?.currentSoul, d?.soulTrack)],
-    ["Vital charges", show(view?.vitalCharges, "—")]
-  ];
+  const plain = (n: number) => String(n);
 
   return (
     <>
       <section className="sheet-section"><h3>Attributes and resources</h3>
-        <p className="rules-note">Attributes, combat attributes, and talents are calculated by the rules engine from your creation choices — change them through Edit Character. Resource balances below are tracked here.</p>
+        <p className="rules-note">Base values are calculated by the rules engine from your creation choices (Edit Character sets the base). Use +/− to adjust any stat as play, progression, items, or GM rulings change it — adjustments are saved on this sheet.</p>
         <div className="core-grid">
-          {derivedCell("Strength", d?.strength === undefined ? "Unavailable" : attributeRank(d.strength))}
-          {derivedCell("Agility", d?.agility === undefined ? "Unavailable" : attributeRank(d.agility))}
-          {derivedCell("Willpower", d?.willpower === undefined ? "Unavailable" : attributeRank(d.willpower))}
-          {derivedCell("Character Points remaining", show(d?.remainingCP))}
-          {derivedCell("Realm Bonus", show(d?.realmBonus))}
+          {adjCell("strength", "Strength", d?.strength, attributeRank)}
+          {adjCell("agility", "Agility", d?.agility, attributeRank)}
+          {adjCell("willpower", "Willpower", d?.willpower, attributeRank)}
+          {adjCell("remainingCP", "Character Points remaining", d?.remainingCP, plain)}
+          {adjCell("realmBonus", "Realm Bonus", d?.realmBonus, plain)}
           {MANUAL_NUMBERS.map(stepper)}
         </div>
       </section>
 
       <section className="sheet-section"><h3>Cultivation and proficiency</h3>
         <div className="core-grid">
-          {derivedCell("Realm", show(view?.realm, "Not set"))}
-          {derivedCell("Stage", show(view?.realmStage, "Not set"))}
-          {derivedCell("Insight", show(view?.insight, "0"))}
-          {derivedCell("XP", show(view?.xp, "0"))}
-          {derivedCell("Stage XP progress", show(view?.stageXPProgress, "0"))}
-          {derivedCell("Spirit DCR", show(view?.spiritDCR))}
-          {derivedCell("Body DCR", show(view?.bodyDCR))}
-          {derivedCell("Vital Energy", show(view?.vitalityEnergy))}
-          {derivedCell("Rules version", show(view?.rulesVersion, "Unknown"))}
+          {textCell("realm", "Realm", view?.realm)}
+          {textCell("realmStage", "Stage", view?.realmStage)}
+          {adjCell("insight", "Insight", view?.insight ?? 0, plain)}
+          {adjCell("xp", "XP", view?.xp ?? 0, plain)}
+          {adjCell("stageXPProgress", "Stage XP progress", view?.stageXPProgress ?? 0, plain)}
+          {textCell("spiritDCR", "Spirit DCR", view?.spiritDCR)}
+          {textCell("bodyDCR", "Body DCR", view?.bodyDCR)}
+          {textCell("vitalityEnergy", "Vital Energy", view?.vitalityEnergy)}
+          {infoCell("Rules version", view?.rulesVersion ?? "Unknown")}
         </div>
         {core.trackers.map((t) => (
           <div className="core-tracker" key={t.id}>
@@ -174,30 +236,46 @@ export function CoreStats({ sheet, onChange, view }: { sheet: CharacterSheetData
       </section>
 
       <section className="sheet-section"><h3>Combat attributes</h3>
-        <div className="core-grid">{combat.map(([label, value]) => derivedCell(label, value))}</div>
+        <div className="core-grid">
+          {poolCell("stamina", "Stamina", view?.currentStamina, d?.stamina)}
+          {adjCell("physicalDamage", "Physical Damage", d?.physicalDamage, plain)}
+          {adjCell("defense", "Defense", d?.defense, plain)}
+          {adjCell("attackSpeed", "Attack Speed", d?.attackSpeed, plain)}
+          {adjCell("movementSpeed", "Movement Speed", d?.movementSpeed, plain)}
+          {poolCell("spiritEnergy", "Spirit Energy (pool)", view?.currentSE, d?.spiritEnergy)}
+          {adjCell("spiritEnergyControl", "Spirit Energy Control", d?.spiritEnergyControl, plain)}
+          {adjCell("soulDefense", "Soul Defense", d?.soulDefense, plain)}
+          {adjCell("soulStrength", "Soul Strength", d?.soulStrength, plain)}
+          {poolCell("soul", "Soul Track", view?.currentSoul, d?.soulTrack)}
+          {textCell("vitalCharges", "Vital charges", view?.vitalCharges)}
+        </div>
       </section>
 
       <section className="sheet-section"><h3>Talents</h3>
         <div className="core-grid">
-          {TALENTS.map(([label, key]) => derivedCell(label, d?.talents ? talentRank(d.talents[key] ?? 0) : "Unavailable"))}
-          {derivedCell("Weapon Specialty", d?.weaponSpecialtySteps === undefined ? "Unavailable" : talentRank(d.weaponSpecialtySteps))}
+          {TALENTS.map(([label, key]) => adjCell(key, label, d?.talents?.[key], talentRank))}
+          {adjCell("weaponSpecialty", "Weapon Specialty", d?.weaponSpecialtySteps, talentRank)}
         </div>
       </section>
 
       <section className="sheet-section"><h3>Background and traits</h3>
+        <datalist id="core-ancestries">{(view?.ancestryOptions ?? []).map((n) => <option key={n} value={n} />)}</datalist>
+        <datalist id="core-backgrounds">{(view?.backgroundOptions ?? []).map((n) => <option key={n} value={n} />)}</datalist>
+        <datalist id="core-physiques">{(view?.physiqueOptions ?? []).map((n) => <option key={n} value={n} />)}</datalist>
+        <datalist id="core-paths"><option value="Spirit" /><option value="Body" /></datalist>
         <div className="core-grid">
-          {derivedCell("Ancestry", show(view?.ancestry, "None selected"))}
-          {derivedCell("Background", show(view?.background, "None selected"))}
-          {derivedCell("Physique", show(view?.physique, "None selected"))}
-          {derivedCell("Age", show(view?.age, "Not provided"))}
-          {derivedCell("Status", show(view?.status, "Draft"))}
-          {derivedCell("Cultivation path", show(view?.path))}
-          {derivedCell("Cultivation technique or manual", show(view?.cultivationChoice, "Not selected"))}
-          {derivedCell("Starting technique", show(view?.startingTechnique, "Not selected"))}
-          {derivedCell("Weapon or tool", show(view?.weapon, "Not selected"))}
-          {derivedCell("Description", show(view?.description, "Not provided"))}
-          {derivedCell("Appearance", show(view?.appearance, "Not provided"))}
+          {textCell("ancestry", "Ancestry", view?.ancestry, "core-ancestries")}
+          {textCell("background", "Background", view?.background, "core-backgrounds")}
+          {textCell("physique", "Physique", view?.physique, "core-physiques")}
+          {textCell("age", "Age", view?.age)}
+          {textCell("status", "Status", view?.status)}
+          {textCell("path", "Cultivation path", view?.path, "core-paths")}
+          {textCell("cultivationChoice", "Cultivation technique or manual", view?.cultivationChoice)}
+          {textCell("startingTechnique", "Starting technique", view?.startingTechnique)}
+          {textCell("weapon", "Weapon or tool", view?.weapon)}
         </div>
+        {textAreaCell("description", "Description", view?.description)}
+        {textAreaCell("appearance", "Appearance", view?.appearance)}
         {MANUAL_TEXT.map((name) => <label className="core-cell" key={name}>{name}<textarea rows={2} value={core.text[name] ?? ""} onChange={(e) => setText(name, e.target.value)} /></label>)}
       </section>
     </>

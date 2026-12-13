@@ -100,9 +100,10 @@ export interface SheetHistoryEntry {
 }
 
 // Manual core-stat tracking on the Stats tab, stored in `sheet.metadata.core`.
-// Only genuinely manual state lives here (resource balances, achievements/traits
-// text, proficiency trackers). Attributes, talents and combat attributes are
-// calculated by the rules engine from creation choices and are never stored here.
+// Derived base values come from the rules engine (creation choices); this holds
+// everything after creation: resource balances, achievements/traits text,
+// proficiency trackers, per-stat adjustments over the derived base, pool
+// currents (damage/healing), and text overrides (background, realm, ...).
 export interface CoreStatTracker {
   id: string;
   name: string;
@@ -115,6 +116,9 @@ export interface CoreStatsData {
   numbers: Record<string, number>;
   text: Record<string, string>;
   trackers: CoreStatTracker[];
+  adjustments?: Record<string, number>;
+  currents?: Record<string, number>;
+  overrides?: Record<string, string>;
 }
 
 export interface CharacterSheetData {
