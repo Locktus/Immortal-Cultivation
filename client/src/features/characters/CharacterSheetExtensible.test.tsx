@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CharacterSheet } from "./CharacterSheet";
@@ -117,20 +117,37 @@ describe("extensible character sheet", () => {
     expect(screen.getAllByText("Superior").length).toBeGreaterThan(0);
     expect(screen.queryByText("Rules-derived values (calculated)")).toBeNull();
 
+    // +/− steps by half a rank: one click = +0.5 adjustment over base.
+    fireEvent.click(screen.getByRole("button", { name: "Raise Strength" }));
+    await waitFor(() => {
+      const body = lastPatch as any;
+      expect(body?.characterData?.sheet?.metadata?.core?.adjustments?.strength).toBe(0.5);
+      expect(body?.characterData?.sheet?.metadata?.core?.numbers?.Strength).toBeUndefined();
+    });
+    expect(await screen.findByText(/base Rank 3 \(Average\) · adj \+0\.5/)).toBeTruthy();
+
+    // Two half-steps make a full rank, and combat attributes follow the effective stat.
     fireEvent.click(screen.getByRole("button", { name: "Raise Strength" }));
     await waitFor(() => {
       const body = lastPatch as any;
       expect(body?.characterData?.sheet?.metadata?.core?.adjustments?.strength).toBe(1);
-      expect(body?.characterData?.sheet?.metadata?.core?.numbers?.Strength).toBeUndefined();
     });
-    expect(await screen.findByText(/base Rank 3 \(Average\) · adj \+1/)).toBeTruthy();
+    const staminaCell = screen.getByLabelText("Stamina current").closest(".core-cell") as HTMLElement;
+    expect(within(staminaCell).getByText("40")).toBeTruthy();
+
+    // Core stats cap at Rank 7 (base 3 + adjustment 4), however often raised.
+    for (let i = 0; i < 10; i++) fireEvent.click(screen.getByRole("button", { name: "Raise Strength" }));
+    await waitFor(() => {
+      const body = lastPatch as any;
+      expect(body?.characterData?.sheet?.metadata?.core?.adjustments?.strength).toBe(4);
+    });
 
     // Manual resource balances are tracked in sheet.metadata.core (and nothing derived is stored).
     fireEvent.click(screen.getByRole("button", { name: "Raise Spirit Stones" }));
     await waitFor(() => {
       const body = lastPatch as any;
       expect(body?.characterData?.sheet?.metadata?.core?.numbers?.["Spirit Stones"]).toBe(1);
-      expect(body?.characterData?.sheet?.metadata?.core?.adjustments?.strength).toBe(1);
+      expect(body?.characterData?.sheet?.metadata?.core?.adjustments?.strength).toBe(4);
     });
 
     // Background choices are editable on the sheet.

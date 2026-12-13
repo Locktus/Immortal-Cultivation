@@ -166,7 +166,6 @@ export function CharacterSheet() {
     soulDefense: derived.soulDefense, soulStrength: derived.soulStrength, soulTrack: derived.soulTrack,
     talents: derived.talents,
     weaponSpecialtySteps: numOr(asRecord(d?.weaponProficiency)?.weaponSpecialtySteps),
-    remainingCP: preview?.remainingCP,
     realmBonus: numOr(d?.realmBonus) ?? numOr(realm?.realmBonus)
   } : undefined;
   const statsView: CharacterStatsView = {
@@ -232,7 +231,6 @@ export function CharacterSheet() {
       </div>
 
       {error && <p className="form-error" role="alert">{error}</p>}
-      {saving && <p className="rules-note" role="status">Saving…</p>}
 
       {loading ? <p role="status">Loading character sheet...</p> : character && (
         <section className="content-card character-sheet">

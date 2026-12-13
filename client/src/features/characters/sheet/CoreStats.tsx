@@ -14,7 +14,7 @@ export interface DerivedStatsView {
   soulDefense?: number; soulStrength?: number; soulTrack?: number;
   talents?: Record<string, number>;
   weaponSpecialtySteps?: number;
-  remainingCP?: number; realmBonus?: number;
+  realmBonus?: number;
 }
 
 export interface CharacterStatsView {
@@ -80,13 +80,18 @@ function readCore(sheet: CharacterSheetData): CoreStatsData {
   const allText = strRecord(saved?.text);
   const text: Record<string, string> = {};
   for (const name of MANUAL_TEXT) if (name in allText) text[name] = allText[name];
+  // Only core-attribute, talent, realm-bonus and progression keys still adjust;
+  // combat attributes are derived from effective core stats, so any stored
+  // combat adjustments from older versions are dropped here.
+  const adjKeys = new Set(["strength", "agility", "willpower", "realmBonus", "insight", "xp", "stageXPProgress", "weaponSpecialty", ...TALENTS.map(([, key]) => key)]);
+  const adjustments = Object.fromEntries(Object.entries(numRecord(saved?.adjustments)).filter(([k]) => adjKeys.has(k)));
   return {
     numbers,
     text,
     trackers: Array.isArray(saved?.trackers)
       ? saved.trackers.map((t) => ({ id: t.id ?? newId(), name: t.name ?? "", rank: t.rank ?? "", current: t.current ?? 0, max: t.max ?? 100 }))
       : PROGRESS.map((name) => ({ id: name, name, rank: "", current: 0, max: 100 })),
-    adjustments: numRecord(saved?.adjustments),
+    adjustments,
     currents: numRecord(saved?.currents),
     overrides: strRecord(saved?.overrides)
   };
@@ -104,13 +109,45 @@ export function CoreStats({ sheet, onChange, view }: { sheet: CharacterSheetData
   const setOverride = (key: string, value: string) => save({ overrides: { ...core.overrides, [key]: value } });
   const setCurrent = (key: string, value: number) => save({ currents: { ...core.currents, [key]: value } });
 
-  // Effective value = derived base + this character's adjustment (clamped at 0).
-  function effective(key: string, base: number | undefined): number {
-    return Math.max(0, (base ?? 0) + (core.adjustments?.[key] ?? 0));
+  // Effective value = derived base + this character's adjustment.
+  // Core stats cap at Rank 7 (rulebook Ch.4); everything floors at 0.
+  function effective(key: string, base: number | undefined, max?: number): number {
+    const v = (base ?? 0) + (core.adjustments?.[key] ?? 0);
+    return Math.min(max ?? Number.POSITIVE_INFINITY, Math.max(0, v));
   }
-  function setEffective(key: string, value: number, base: number | undefined) {
-    save({ adjustments: { ...core.adjustments, [key]: Math.max(0, value) - (base ?? 0) } });
+  function setEffective(key: string, value: number, base: number | undefined, max?: number) {
+    const clamped = Math.min(max ?? Number.POSITIVE_INFINITY, Math.max(0, value));
+    save({ adjustments: { ...core.adjustments, [key]: clamped - (base ?? 0) } });
   }
+
+  // Combat attributes are derived from the EFFECTIVE core stats (rulebook Ch.4):
+  // Stamina = Strength Rank x10 (x15 body path) + creation flat bonuses;
+  // Physical Damage/Defense = Strength Rank; Attack/Movement Speed = Agility Rank;
+  // Spirit Energy = Willpower Rank x (5 + Realm Bonus); Spirit Energy Control,
+  // Soul Defense, Soul Strength = Willpower Rank; Soul Track max = Willpower Rank x10.
+  const effStrength = effective("strength", d?.strength, 7);
+  const effAgility = effective("agility", d?.agility, 7);
+  const effWillpower = effective("willpower", d?.willpower, 7);
+  const effRealmBonus = effective("realmBonus", d?.realmBonus);
+  const strRank = Math.floor(effStrength);
+  const agiRank = Math.floor(effAgility);
+  const willRank = Math.floor(effWillpower);
+  const staminaMult = view?.path === "Body" ? 15 : 10;
+  const flatStamina = d?.stamina !== undefined && d?.strength !== undefined
+    ? d.stamina - Math.floor(d.strength) * staminaMult
+    : 0;
+  const combat = {
+    stamina: strRank * staminaMult + flatStamina,
+    physicalDamage: strRank,
+    defense: strRank,
+    attackSpeed: agiRank,
+    movementSpeed: agiRank,
+    spiritEnergy: willRank * (5 + effRealmBonus),
+    spiritEnergyControl: willRank,
+    soulDefense: willRank,
+    soulStrength: willRank,
+    soulTrack: willRank * 10
+  };
 
   function stepper(name: string) {
     const value = core.numbers[name] ?? 0;
@@ -125,25 +162,24 @@ export function CoreStats({ sheet, onChange, view }: { sheet: CharacterSheetData
     );
   }
 
-  // Derived stat with +/− adjustment: shows effective value and its base.
-  function adjCell(key: string, label: string, base: number | undefined, format: (n: number) => string) {
-    const eff = effective(key, base);
+  // Derived stat with +/− adjustment (half-rank steps for ranks): effective value and its base.
+  function adjCell(key: string, label: string, base: number | undefined, format: (n: number) => string, step = 1, max?: number) {
+    const eff = effective(key, base, max);
     const adj = core.adjustments?.[key] ?? 0;
     return (
       <div className="core-cell" key={key}><span>{label}</span>
         <span className="core-row">
-          <button type="button" aria-label={`Lower ${label}`} onClick={() => setEffective(key, eff - 1, base)}>−</button>
+          <button type="button" aria-label={`Lower ${label}`} onClick={() => setEffective(key, eff - step, base, max)}>−</button>
           <strong className="core-value">{format(eff)}</strong>
-          <button type="button" aria-label={`Raise ${label}`} onClick={() => setEffective(key, eff + 1, base)}>+</button>
+          <button type="button" aria-label={`Raise ${label}`} onClick={() => setEffective(key, eff + step, base, max)}>+</button>
         </span>
         <small>base {base === undefined ? "Unavailable" : format(base)}{adj !== 0 ? ` · adj ${adj > 0 ? "+" : ""}${adj}` : ""}</small>
       </div>
     );
   }
 
-  // Pool with editable current (damage/healing) and adjustable maximum.
-  function poolCell(key: string, label: string, currentView: number | undefined, maxBase: number | undefined) {
-    const max = effective(`${key}Max`, maxBase);
+  // Pool with editable current (damage/healing); maximum is derived from core stats above.
+  function poolCell(key: string, label: string, currentView: number | undefined, max: number, from: string) {
     const current = core.currents?.[key] ?? currentView ?? max;
     return (
       <div className="core-cell" key={key}><span>{label}</span>
@@ -151,10 +187,8 @@ export function CoreStats({ sheet, onChange, view }: { sheet: CharacterSheetData
           <input type="number" aria-label={`${label} current`} value={current} onChange={(e) => setCurrent(key, Number(e.target.value))} />
           <span>/</span>
           <strong className="core-value">{max}</strong>
-          <button type="button" aria-label={`Lower ${label} maximum`} onClick={() => setEffective(`${key}Max`, max - 1, maxBase)}>−</button>
-          <button type="button" aria-label={`Raise ${label} maximum`} onClick={() => setEffective(`${key}Max`, max + 1, maxBase)}>+</button>
         </span>
-        <small>base max {maxBase === undefined ? "Unavailable" : maxBase}</small>
+        <small>derived from {from}</small>
       </div>
     );
   }
@@ -190,12 +224,11 @@ export function CoreStats({ sheet, onChange, view }: { sheet: CharacterSheetData
   return (
     <>
       <section className="sheet-section"><h3>Attributes and resources</h3>
-        <p className="rules-note">Base values are calculated by the rules engine from your creation choices (Edit Character sets the base). Use +/− to adjust any stat as play, progression, items, or GM rulings change it — adjustments are saved on this sheet.</p>
+        <p className="rules-note">Base values are calculated by the rules engine from your creation choices (Edit Character sets the base). Use +/− to adjust by half a rank (two halves make a full rank, maximum Rank 7) as play, progression, items, or GM rulings change it — adjustments are saved on this sheet, and combat attributes below update from these effective stats.</p>
         <div className="core-grid">
-          {adjCell("strength", "Strength", d?.strength, attributeRank)}
-          {adjCell("agility", "Agility", d?.agility, attributeRank)}
-          {adjCell("willpower", "Willpower", d?.willpower, attributeRank)}
-          {adjCell("remainingCP", "Character Points remaining", d?.remainingCP, plain)}
+          {adjCell("strength", "Strength", d?.strength, attributeRank, 0.5, 7)}
+          {adjCell("agility", "Agility", d?.agility, attributeRank, 0.5, 7)}
+          {adjCell("willpower", "Willpower", d?.willpower, attributeRank, 0.5, 7)}
           {adjCell("realmBonus", "Realm Bonus", d?.realmBonus, plain)}
           {MANUAL_NUMBERS.map(stepper)}
         </div>
@@ -237,24 +270,24 @@ export function CoreStats({ sheet, onChange, view }: { sheet: CharacterSheetData
 
       <section className="sheet-section"><h3>Combat attributes</h3>
         <div className="core-grid">
-          {poolCell("stamina", "Stamina", view?.currentStamina, d?.stamina)}
-          {adjCell("physicalDamage", "Physical Damage", d?.physicalDamage, plain)}
-          {adjCell("defense", "Defense", d?.defense, plain)}
-          {adjCell("attackSpeed", "Attack Speed", d?.attackSpeed, plain)}
-          {adjCell("movementSpeed", "Movement Speed", d?.movementSpeed, plain)}
-          {poolCell("spiritEnergy", "Spirit Energy (pool)", view?.currentSE, d?.spiritEnergy)}
-          {adjCell("spiritEnergyControl", "Spirit Energy Control", d?.spiritEnergyControl, plain)}
-          {adjCell("soulDefense", "Soul Defense", d?.soulDefense, plain)}
-          {adjCell("soulStrength", "Soul Strength", d?.soulStrength, plain)}
-          {poolCell("soul", "Soul Track", view?.currentSoul, d?.soulTrack)}
+          {poolCell("stamina", "Stamina", view?.currentStamina, combat.stamina, "effective Strength")}
+          {infoCell("Physical Damage", String(combat.physicalDamage))}
+          {infoCell("Defense", String(combat.defense))}
+          {infoCell("Attack Speed", String(combat.attackSpeed))}
+          {infoCell("Movement Speed", String(combat.movementSpeed))}
+          {poolCell("spiritEnergy", "Spirit Energy (pool)", view?.currentSE, combat.spiritEnergy, "effective Willpower × (5 + Realm Bonus)")}
+          {infoCell("Spirit Energy Control", String(combat.spiritEnergyControl))}
+          {infoCell("Soul Defense", String(combat.soulDefense))}
+          {infoCell("Soul Strength", String(combat.soulStrength))}
+          {poolCell("soul", "Soul Track", view?.currentSoul, combat.soulTrack, "effective Willpower")}
           {textCell("vitalCharges", "Vital charges", view?.vitalCharges)}
         </div>
       </section>
 
       <section className="sheet-section"><h3>Talents</h3>
         <div className="core-grid">
-          {TALENTS.map(([label, key]) => adjCell(key, label, d?.talents?.[key], talentRank))}
-          {adjCell("weaponSpecialty", "Weapon Specialty", d?.weaponSpecialtySteps, talentRank)}
+          {TALENTS.map(([label, key]) => adjCell(key, label, d?.talents?.[key], talentRank, 0.5, 5.5))}
+          {adjCell("weaponSpecialty", "Weapon Specialty", d?.weaponSpecialtySteps, talentRank, 0.5, 5.5)}
         </div>
       </section>
 
