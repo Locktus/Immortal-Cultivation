@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { HistoryTab, type AutoHistoryEvent } from "./sheet/HistoryTab";
+import { HistoryTab } from "./sheet/HistoryTab";
 import { InventoryTab } from "./sheet/InventoryTab";
 import { StatsTab } from "./sheet/StatsTab";
 import { TechniquesTab } from "./sheet/TechniquesTab";
@@ -43,7 +43,6 @@ export function CharacterSheet() {
   const [character, setCharacter] = useState<Character>();
   const [catalog, setCatalog] = useState<CharacterCatalog>();
   const [preview, setPreview] = useState<CharacterPreview>();
-  const [autoEvents, setAutoEvents] = useState<AutoHistoryEvent[]>([]);
   const [sheet, setSheet] = useState<CharacterSheetData>(emptySheet());
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -88,19 +87,11 @@ export function CharacterSheet() {
     }
   }
 
-  async function reloadHistory() {
-    if (!characterId) return;
-    try {
-      const res = await fetch(`/api/characters/${characterId}/history`);
-      if (res.ok) { const data = await res.json(); setAutoEvents((data.history ?? []) as AutoHistoryEvent[]); }
-    } catch { /* history optional */ }
-  }
-
   useEffect(() => {
     let active = true;
     async function load() {
       setLoading(true); setError("");
-      try { await loadCharacter(); if (active) await reloadHistory(); }
+      try { await loadCharacter(); }
       catch (caught) { if (active) setError(caught instanceof Error ? caught.message : "Unable to load character."); }
       finally { if (active) setLoading(false); }
     }
@@ -123,7 +114,6 @@ export function CharacterSheet() {
       if (!response.ok) { setError(data.error?.message ?? "Unable to save changes."); return null; }
       const updated = data.character as Character;
       setCharacter(updated);
-      await reloadHistory();
       return updated;
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Unable to save changes."); return null; }
     finally { setSaving(false); }
@@ -278,7 +268,7 @@ export function CharacterSheet() {
 
             {activeTab === "techniques" && <TechniquesTab sheet={sheet} onChange={(next) => updateSheet(() => next)} />}
             {activeTab === "inventory" && <InventoryTab sheet={sheet} onChange={(next) => updateSheet(() => next)} />}
-            {activeTab === "history" && <HistoryTab sheet={sheet} onChange={(next) => updateSheet(() => next)} autoEvents={autoEvents} />}
+            {activeTab === "history" && <HistoryTab sheet={sheet} onChange={(next) => updateSheet(() => next)} />}
           </div>
         </section>
       )}

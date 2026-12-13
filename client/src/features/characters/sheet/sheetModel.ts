@@ -85,6 +85,7 @@ export interface SheetInventoryItem {
   metadata?: Record<string, unknown>;
 }
 
+// Bibliography / personal journey notes authored for the character (not account activity).
 export interface SheetHistoryEntry {
   id: string;
   title: string;

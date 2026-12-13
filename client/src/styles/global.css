@@ -297,9 +297,6 @@ h1 { margin: 0; color: var(--cream); font-family: Georgia, "Times New Roman", se
 .sheet-slot-head { display: flex; gap: 0.3rem; align-items: center; }
 .sheet-slot-occupant { min-height: 1.5rem; }
 .sheet-equip-picker { display: flex; gap: 0.3rem; flex-wrap: wrap; align-items: center; }
-.sheet-badge { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--jade); border: 1px solid var(--border); border-radius: 3px; padding: 0.1rem 0.35rem; }
-.sheet-badge-auto { color: var(--gold); }
-.sheet-history-auto { opacity: 0.95; }
 .sheet-title-block { display: flex; gap: 0.75rem; align-items: flex-start; }
 .sheet-portrait { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; border: 1px solid var(--gold); flex: 0 0 auto; }
 .sheet-portrait-empty { background: var(--ink-soft); }

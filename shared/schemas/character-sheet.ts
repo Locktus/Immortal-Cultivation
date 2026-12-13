@@ -133,7 +133,7 @@ export const CharacterSheetDataSchema = z.object({
   equipmentSlots: z.array(SheetEquipmentSlotSchema).default([]), // data-driven, configurable slots
   inventory: z.array(SheetInventoryItemSchema).default([]),   // carried + equipped (same item)
   itemCategories: z.array(SheetItemCategorySchema).default([]),
-  history: z.array(SheetHistoryEntrySchema).default([]),      // manually written entries
+  history: z.array(SheetHistoryEntrySchema).default([]),      // character bibliography & personal journey/notes (authored entries only; server account/change history is separate)
   subtitle: z.string().max(500).optional(),                   // optional short summary (also identity.subtitle)
   portrait: z.string().max(2000).optional(),                  // optional portrait URL (also identity.portrait)
   metadata: z.record(z.unknown()).optional()

@@ -1,5 +1,7 @@
 // Granular, append-only automatic history events for the extensible character sheet.
 // docs/WireFrame/UI_Implementation.md §7. Never rewrites existing history.
+// NOTE: these are server-side change/audit records, separate from the
+// character's bibliography/journey entries shown on the sheet History tab.
 // Compares previous vs next `characterData` and emits specific event types in addition to generic UPDATED.
 
 export interface SheetHistoryEvent { type: string; description: string; previous?: Record<string, unknown>; next?: Record<string, unknown>; }

@@ -17,7 +17,7 @@ function setupFetch(patchSpy?: (body: unknown) => void) {
     if (url === "/api/characters/c1" && method === "GET") return Promise.resolve(jsonResponse({ character }));
     if (url === "/api/rules/character-creation") return Promise.resolve(jsonResponse({ ancestries: [], backgrounds: [], physiques: [] }));
     if (url === "/api/rules/character-creation/calculate") return Promise.resolve(jsonResponse({ remainingCP: 0, derived: {} }));
-    if (url === "/api/characters/c1/history") return Promise.resolve(jsonResponse({ history: [] }));
+    if (url === "/api/characters/c1/history") return Promise.resolve(jsonResponse({ history: [{ id: "a1", eventType: "UPDATED", description: "Account change event", createdAt: "2026-01-01T00:00:00.000Z", userId: "u1" }] }));
     if (url === "/api/characters/c1" && method === "PATCH") {
       const body = init?.body ? JSON.parse(String(init.body)) : {};
       patchSpy?.(body);
@@ -87,17 +87,21 @@ describe("extensible character sheet", () => {
     });
   });
 
-  it("adds a manual history entry on the History tab", async () => {
+  it("adds a manual journey entry on the History tab (bibliography & personal journey, not account history)", async () => {
     let lastPatch: unknown;
     setupFetch((b) => { lastPatch = b; });
     renderSheet();
     await screen.findByRole("heading", { name: "Test Hero" });
 
     fireEvent.click(screen.getByRole("tab", { name: "History" }));
-    fireEvent.click(screen.getByRole("button", { name: "Add history entry" }));
+    // Server account/change events must not be shown as the character's history.
+    expect(screen.queryByText(/Account change event/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add journey entry" }));
     await waitFor(() => {
       const body = lastPatch as any;
-      expect((body?.characterData?.sheet?.history ?? []).length).toBeGreaterThan(0);
+      const entries = body?.characterData?.sheet?.history ?? [];
+      expect(entries.length).toBeGreaterThan(0);
+      expect(entries[0].category).toBe("Journey");
     });
   });
 });
