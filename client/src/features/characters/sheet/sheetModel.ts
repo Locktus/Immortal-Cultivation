@@ -99,8 +99,10 @@ export interface SheetHistoryEntry {
   metadata?: Record<string, unknown>;
 }
 
-// Standard ("core") stats edited on the Stats tab, stored in `sheet.metadata.core`.
-// Numbers are the editable starting snapshot seeded from calculated values (see CoreStats).
+// Manual core-stat tracking on the Stats tab, stored in `sheet.metadata.core`.
+// Only genuinely manual state lives here (resource balances, achievements/traits
+// text, proficiency trackers). Attributes, talents and combat attributes are
+// calculated by the rules engine from creation choices and are never stored here.
 export interface CoreStatTracker {
   id: string;
   name: string;

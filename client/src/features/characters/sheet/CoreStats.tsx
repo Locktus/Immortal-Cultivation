@@ -1,36 +1,85 @@
 import { useState } from "react";
 import { newId, type CharacterSheetData, type CoreStatsData, type CoreStatTracker } from "./sheetModel";
 
-// The standard character sheet. Edit these lists to change what every character has.
-const NUMBERS = ["Strength", "Agility", "Willpower", "Soul Level", "Lifespan", "Max Lifespan", "CP", "Max CP", "Spirit Stones", "Crowns"];
-const RANKS = ["Physical Damage", "Defence", "Stamina", "Attack Speed", "Movement Speed", "Spirit Energy", "Spirit Control", "Soul Defense", "Soul Strength"];
-const TALENTS = ["Martial Arts", "Weapon Speciality", "Spells", "Movement", "Artifact Forging", "Talisman", "Alchemy", "Cultivation", "Comprehension"];
-const NOTES = ["Ancestry", "Background", "Physique", "Achievements", "Traits"];
-const PROGRESS = ["Cultivation Realm", "Body Realm", "Artifact Forging", "Talisman", "Alchemy"];
-
-// Calculated starting values (from the rules engine) used to seed a new core block.
-export interface StartingValues { strength?: number; agility?: number; willpower?: number; }
-
-function readCore(sheet: CharacterSheetData, starting?: StartingValues): CoreStatsData {
-  const saved = sheet.metadata?.core as CoreStatsData | undefined;
-  if (!saved || typeof saved !== "object") {
-    return {
-      numbers: { Strength: starting?.strength ?? 0, Agility: starting?.agility ?? 0, Willpower: starting?.willpower ?? 0 },
-      text: {},
-      trackers: PROGRESS.map((name) => ({ id: name, name, rank: "", current: 0, max: 100 }))
-    };
-  }
-  return {
-    numbers: saved.numbers && typeof saved.numbers === "object" ? saved.numbers : {},
-    text: saved.text && typeof saved.text === "object" ? saved.text : {},
-    trackers: Array.isArray(saved.trackers)
-      ? saved.trackers.map((t) => ({ id: t.id ?? newId(), name: t.name ?? "", rank: t.rank ?? "", current: t.current ?? 0, max: t.max ?? 100 }))
-      : []
-  };
+// Read-only view assembled by CharacterSheet from the shared rules engine
+// (creation-calculation preview) plus stored progression/combat/identity data.
+export interface DerivedStatsView {
+  strength?: number; agility?: number; willpower?: number;
+  stamina?: number; physicalDamage?: number; defense?: number;
+  attackSpeed?: number; movementSpeed?: number;
+  spiritEnergy?: number; spiritEnergyControl?: number;
+  soulDefense?: number; soulStrength?: number; soulTrack?: number;
+  talents?: Record<string, number>;
+  weaponSpecialtySteps?: number;
+  remainingCP?: number; realmBonus?: number;
 }
 
-export function CoreStats({ sheet, onChange, starting }: { sheet: CharacterSheetData; onChange: (next: CharacterSheetData) => void; starting?: StartingValues }) {
-  const core = readCore(sheet, starting);
+export interface CharacterStatsView {
+  derived?: DerivedStatsView;
+  ancestry?: string; background?: string; physique?: string;
+  age?: string; status?: string; description?: string; appearance?: string;
+  path?: string; cultivationChoice?: string; startingTechnique?: string; weapon?: string;
+  insight?: number; xp?: number; stage?: string; stageXPProgress?: number;
+  spiritDCR?: string; bodyDCR?: string; vitalityEnergy?: string;
+  realm?: string; realmStage?: string; rulesVersion?: string;
+  currentStamina?: number; currentSE?: number; currentSoul?: number; vitalCharges?: string;
+}
+
+// Manually tracked resource balances (not calculated by the rules engine).
+const MANUAL_NUMBERS = ["Spirit Stones", "Crowns"];
+const MANUAL_TEXT = ["Achievements", "Traits"];
+const PROGRESS = ["Cultivation Realm", "Body Realm", "Artifact Forging", "Talisman", "Alchemy"];
+
+// Rulebook talent scale (Ch.4): Inferior, Average, Superior, Supreme, Saint, God.
+const TALENT_RANKS = ["Inferior", "Average", "Superior", "Supreme", "Saint", "God"];
+const TALENTS: Array<[string, string]> = [
+  ["Martial Art", "martialArt"], ["Spells", "spells"], ["Movement", "movement"],
+  ["Artifact Forging", "artifactForging"], ["Talisman", "talisman"], ["Alchemy", "alchemy"],
+  ["Cultivation", "cultivation"], ["Comprehension", "comprehension"]
+];
+// Rulebook stat ranks 1-7 (Ch.4): Inferior .. Invincible at the Same Level.
+const STAT_RANK_NAMES = ["Inferior", "Below Average", "Average", "Above Average", "Superior", "Supreme", "Invincible at the Same Level"];
+
+function attributeRank(value: number): string {
+  const rank = Math.floor(value);
+  const name = STAT_RANK_NAMES[rank - 1];
+  return `Rank ${rank}${value % 1 ? "½" : ""}${name ? ` (${name})` : ""}`;
+}
+function talentRank(value: number): string {
+  const rank = Math.min(Math.floor(value), TALENT_RANKS.length - 1);
+  return `${TALENT_RANKS[rank]}${value % 1 ? " (+½)" : ""}`;
+}
+function show(value: string | number | undefined, fallback = "Unavailable"): string {
+  return value === undefined || value === "" ? fallback : String(value);
+}
+function pool(current: number | undefined, max: number | undefined): string {
+  if (current === undefined) return show(max);
+  return max === undefined ? String(current) : `${current} / ${max}`;
+}
+
+// Reads only the manual slice of `sheet.metadata.core`; any derived-bound keys
+// stored by older versions are ignored here and dropped on the next save.
+function readCore(sheet: CharacterSheetData): CoreStatsData {
+  const saved = sheet.metadata?.core as Partial<CoreStatsData> | undefined;
+  const numbers: Record<string, number> = {};
+  for (const name of MANUAL_NUMBERS) {
+    const v = saved?.numbers?.[name];
+    if (typeof v === "number" && Number.isFinite(v)) numbers[name] = v;
+  }
+  const text: Record<string, string> = {};
+  for (const name of MANUAL_TEXT) {
+    const v = saved?.text?.[name];
+    if (typeof v === "string") text[name] = v;
+  }
+  const trackers = Array.isArray(saved?.trackers)
+    ? saved.trackers.map((t) => ({ id: t.id ?? newId(), name: t.name ?? "", rank: t.rank ?? "", current: t.current ?? 0, max: t.max ?? 100 }))
+    : PROGRESS.map((name) => ({ id: name, name, rank: "", current: 0, max: 100 }));
+  return { numbers, text, trackers };
+}
+
+export function CoreStats({ sheet, onChange, view }: { sheet: CharacterSheetData; onChange: (next: CharacterSheetData) => void; view?: CharacterStatsView }) {
+  const core = readCore(sheet);
+  const d = view?.derived;
   const [amounts, setAmounts] = useState<Record<string, string>>({});
 
   const save = (patch: Partial<CoreStatsData>) => onChange({ ...sheet, metadata: { ...sheet.metadata, core: { ...core, ...patch } } });
@@ -51,6 +100,10 @@ export function CoreStats({ sheet, onChange, starting }: { sheet: CharacterSheet
     );
   }
 
+  function derivedCell(label: string, value: string) {
+    return <div className="core-cell" key={label}><span>{label}</span><strong className="core-value">{value}</strong></div>;
+  }
+
   function gain(t: CoreStatTracker, sign: 1 | -1) {
     const raw = Number(amounts[t.id]);
     const amount = Number.isFinite(raw) ? Math.abs(raw) : 0;
@@ -58,11 +111,46 @@ export function CoreStats({ sheet, onChange, starting }: { sheet: CharacterSheet
     setAmounts({ ...amounts, [t.id]: "" });
   }
 
+  const combat: Array<[string, string]> = [
+    ["Stamina", pool(view?.currentStamina, d?.stamina)],
+    ["Physical Damage", show(d?.physicalDamage)],
+    ["Defense", show(d?.defense)],
+    ["Attack Speed", show(d?.attackSpeed)],
+    ["Movement Speed", show(d?.movementSpeed)],
+    ["Spirit Energy (pool)", pool(view?.currentSE, d?.spiritEnergy)],
+    ["Spirit Energy Control", show(d?.spiritEnergyControl)],
+    ["Soul Defense", show(d?.soulDefense)],
+    ["Soul Strength", show(d?.soulStrength)],
+    ["Soul Track", pool(view?.currentSoul, d?.soulTrack)],
+    ["Vital charges", show(view?.vitalCharges, "—")]
+  ];
+
   return (
     <>
-      <section className="sheet-section"><h3>Attributes and resources</h3><div className="core-grid">{NUMBERS.map(stepper)}</div></section>
+      <section className="sheet-section"><h3>Attributes and resources</h3>
+        <p className="rules-note">Attributes, combat attributes, and talents are calculated by the rules engine from your creation choices — change them through Edit Character. Resource balances below are tracked here.</p>
+        <div className="core-grid">
+          {derivedCell("Strength", d?.strength === undefined ? "Unavailable" : attributeRank(d.strength))}
+          {derivedCell("Agility", d?.agility === undefined ? "Unavailable" : attributeRank(d.agility))}
+          {derivedCell("Willpower", d?.willpower === undefined ? "Unavailable" : attributeRank(d.willpower))}
+          {derivedCell("Character Points remaining", show(d?.remainingCP))}
+          {derivedCell("Realm Bonus", show(d?.realmBonus))}
+          {MANUAL_NUMBERS.map(stepper)}
+        </div>
+      </section>
 
       <section className="sheet-section"><h3>Cultivation and proficiency</h3>
+        <div className="core-grid">
+          {derivedCell("Realm", show(view?.realm, "Not set"))}
+          {derivedCell("Stage", show(view?.realmStage, "Not set"))}
+          {derivedCell("Insight", show(view?.insight, "0"))}
+          {derivedCell("XP", show(view?.xp, "0"))}
+          {derivedCell("Stage XP progress", show(view?.stageXPProgress, "0"))}
+          {derivedCell("Spirit DCR", show(view?.spiritDCR))}
+          {derivedCell("Body DCR", show(view?.bodyDCR))}
+          {derivedCell("Vital Energy", show(view?.vitalityEnergy))}
+          {derivedCell("Rules version", show(view?.rulesVersion, "Unknown"))}
+        </div>
         {core.trackers.map((t) => (
           <div className="core-tracker" key={t.id}>
             <div className="core-row">
@@ -86,14 +174,31 @@ export function CoreStats({ sheet, onChange, starting }: { sheet: CharacterSheet
       </section>
 
       <section className="sheet-section"><h3>Combat attributes</h3>
-        <datalist id="core-ranks"><option value="Snail" /><option value="Inferior" /><option value="Below Average" /><option value="Average" /></datalist>
-        <div className="core-grid">{RANKS.map((name) => <label className="core-cell" key={name}>{name}<input list="core-ranks" value={core.text[name] ?? ""} onChange={(e) => setText(name, e.target.value)} /></label>)}</div>
+        <div className="core-grid">{combat.map(([label, value]) => derivedCell(label, value))}</div>
       </section>
 
-      <section className="sheet-section"><h3>Talents</h3><div className="core-grid">{TALENTS.map(stepper)}</div></section>
+      <section className="sheet-section"><h3>Talents</h3>
+        <div className="core-grid">
+          {TALENTS.map(([label, key]) => derivedCell(label, d?.talents ? talentRank(d.talents[key] ?? 0) : "Unavailable"))}
+          {derivedCell("Weapon Specialty", d?.weaponSpecialtySteps === undefined ? "Unavailable" : talentRank(d.weaponSpecialtySteps))}
+        </div>
+      </section>
 
       <section className="sheet-section"><h3>Background and traits</h3>
-        {NOTES.map((name) => <label className="core-cell" key={name}>{name}<textarea rows={2} value={core.text[name] ?? ""} onChange={(e) => setText(name, e.target.value)} /></label>)}
+        <div className="core-grid">
+          {derivedCell("Ancestry", show(view?.ancestry, "None selected"))}
+          {derivedCell("Background", show(view?.background, "None selected"))}
+          {derivedCell("Physique", show(view?.physique, "None selected"))}
+          {derivedCell("Age", show(view?.age, "Not provided"))}
+          {derivedCell("Status", show(view?.status, "Draft"))}
+          {derivedCell("Cultivation path", show(view?.path))}
+          {derivedCell("Cultivation technique or manual", show(view?.cultivationChoice, "Not selected"))}
+          {derivedCell("Starting technique", show(view?.startingTechnique, "Not selected"))}
+          {derivedCell("Weapon or tool", show(view?.weapon, "Not selected"))}
+          {derivedCell("Description", show(view?.description, "Not provided"))}
+          {derivedCell("Appearance", show(view?.appearance, "Not provided"))}
+        </div>
+        {MANUAL_TEXT.map((name) => <label className="core-cell" key={name}>{name}<textarea rows={2} value={core.text[name] ?? ""} onChange={(e) => setText(name, e.target.value)} /></label>)}
       </section>
     </>
   );

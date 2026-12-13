@@ -10,13 +10,22 @@ function jsonResponse(body: unknown, status = 200) {
 
 const character = { id: "c1", name: "Test Hero", characterData: {}, rulesVersion: null };
 
-function setupFetch(patchSpy?: (body: unknown) => void) {
+function setupFetch(patchSpy?: (body: unknown) => void, characterData: Record<string, unknown> = {}) {
   vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? "GET";
-    if (url === "/api/characters/c1" && method === "GET") return Promise.resolve(jsonResponse({ character }));
+    if (url === "/api/characters/c1" && method === "GET") return Promise.resolve(jsonResponse({ character: { ...character, characterData } }));
     if (url === "/api/rules/character-creation") return Promise.resolve(jsonResponse({ ancestries: [], backgrounds: [], physiques: [] }));
-    if (url === "/api/rules/character-creation/calculate") return Promise.resolve(jsonResponse({ remainingCP: 0, derived: {} }));
+    if (url === "/api/rules/character-creation/calculate") return Promise.resolve(jsonResponse({
+      remainingCP: 2,
+      derived: {
+        strength: 3, agility: 2, willpower: 4, stamina: 30, physicalDamage: 3, defense: 3,
+        attackSpeed: 2, movementSpeed: 2, spiritEnergy: 24, spiritEnergyControl: 4,
+        soulDefense: 4, soulStrength: 4, soulTrack: 40,
+        talents: { martialArt: 2, spells: 1, movement: 0, artifactForging: 0, talisman: 0, alchemy: 0, cultivation: 3, comprehension: 0 },
+        realmBonus: 1, weaponProficiency: { weaponSpecialtySteps: 2 }
+      }
+    }));
     if (url === "/api/characters/c1/history") return Promise.resolve(jsonResponse({ history: [{ id: "a1", eventType: "UPDATED", description: "Account change event", createdAt: "2026-01-01T00:00:00.000Z", userId: "u1" }] }));
     if (url === "/api/characters/c1" && method === "PATCH") {
       const body = init?.body ? JSON.parse(String(init.body)) : {};
@@ -97,16 +106,24 @@ describe("extensible character sheet", () => {
     expect(slotNames).toEqual(["Head", "Left Arm", "Right Arm", "Boot", "Legs", "Chest", "Belt", "Accessory", "Additional Accessory"]);
   });
 
-  it("edits a core stat on the Stats tab and persists it in sheet metadata", async () => {
+  it("shows rules-derived core stats on the Stats tab and tracks manual resources in sheet metadata", async () => {
     let lastPatch: unknown;
-    setupFetch((b) => { lastPatch = b; });
+    setupFetch((b) => { lastPatch = b; }, { creation: { draft: { ancestryIds: [], backgroundIds: [], physiqueIds: [], path: "spirit", cultivationChoice: "Test Manual", spellChoice: "Test Spell" } } });
     renderSheet();
     await screen.findByRole("heading", { name: "Test Hero" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Raise Strength" }));
+    // Derived attributes/talents are calculated by the rules engine, not edited here.
+    expect(await screen.findByText("Rank 3 (Average)")).toBeTruthy();
+    expect(screen.getAllByText("Superior").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Raise Strength" })).toBeNull();
+    expect(screen.queryByText("Rules-derived values (calculated)")).toBeNull();
+
+    // Manual resource balances are tracked in sheet.metadata.core (and nothing derived is stored).
+    fireEvent.click(screen.getByRole("button", { name: "Raise Spirit Stones" }));
     await waitFor(() => {
       const body = lastPatch as any;
-      expect(body?.characterData?.sheet?.metadata?.core?.numbers?.Strength).toBe(1);
+      expect(body?.characterData?.sheet?.metadata?.core?.numbers?.["Spirit Stones"]).toBe(1);
+      expect(body?.characterData?.sheet?.metadata?.core?.numbers?.Strength).toBeUndefined();
     });
   });
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import type { CharacterStatsView, DerivedStatsView } from "./sheet/CoreStats";
 import { HistoryTab } from "./sheet/HistoryTab";
 import { InventoryTab } from "./sheet/InventoryTab";
 import { StatsTab } from "./sheet/StatsTab";
@@ -12,11 +13,6 @@ interface CharacterCatalog { ancestries: RuleOption[]; backgrounds: RuleOption[]
 interface Character { id: string; name: string; characterData: Record<string, unknown>; rulesVersion?: string | null; }
 interface CharacterPreview { remainingCP: number; derived?: Record<string, number> & { talents?: Record<string, number> }; }
 
-const TALENT_LABELS: Record<string, string> = {
-  artifactForging: "Artifact Forging", alchemy: "Alchemy", talisman: "Talisman", martialArt: "Martial Art",
-  spells: "Spells", movement: "Movement", cultivation: "Cultivation", comprehension: "Comprehension"
-};
-const TALENT_RANKS = ["Inferior", "Average", "Superior", "Supreme", "Saint", "God"];
 const SAVE_DEBOUNCE_MS = 400;
 
 type Tab = "stats" | "techniques" | "inventory" | "history";
@@ -35,8 +31,9 @@ function optionNames(value: unknown, options: RuleOption[]) {
   const names = value.map((id) => options.find((o) => o.id === id)?.name ?? String(id));
   return names.length ? names.join(", ") : "None selected";
 }
-function talentRank(value: number) { const rank = Math.min(Math.floor(value), TALENT_RANKS.length - 1); return `${TALENT_RANKS[rank]}${value % 1 ? " (+½)" : ""}`; }
-function attributeRank(value: number) { return `${Math.floor(value)}${value % 1 ? "½" : ""}`; }
+function numOr(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
 
 export function CharacterSheet() {
   const { characterId } = useParams();
@@ -150,7 +147,9 @@ export function CharacterSheet() {
     await patchCharacter({ characterData: nextData });
   }
 
-  // derived rules view (read-only; from shared rules engine server-side)
+  // Single stats view for the Stats tab: rules-engine derived values (from the
+  // creation-calculation preview) merged with stored progression/combat/identity
+  // data. CoreStats renders this read-only; manual tracking stays in sheet.metadata.
   const creation = asRecord(character?.characterData.creation);
   const identity = asRecord(creation?.identity) ?? asRecord(character?.characterData.identity);
   const draft = asRecord(creation?.draft);
@@ -159,6 +158,45 @@ export function CharacterSheet() {
   const combatState = asRecord(character?.characterData.combatState);
   const realm = asRecord(character?.characterData.realm);
   const d = derived as Record<string, unknown> | undefined;
+  const derivedView: DerivedStatsView | undefined = derived ? {
+    strength: derived.strength, agility: derived.agility, willpower: derived.willpower,
+    stamina: derived.stamina, physicalDamage: derived.physicalDamage, defense: derived.defense,
+    attackSpeed: derived.attackSpeed, movementSpeed: derived.movementSpeed,
+    spiritEnergy: derived.spiritEnergy, spiritEnergyControl: derived.spiritEnergyControl,
+    soulDefense: derived.soulDefense, soulStrength: derived.soulStrength, soulTrack: derived.soulTrack,
+    talents: derived.talents,
+    weaponSpecialtySteps: numOr(asRecord(d?.weaponProficiency)?.weaponSpecialtySteps),
+    remainingCP: preview?.remainingCP,
+    realmBonus: numOr(d?.realmBonus) ?? numOr(realm?.realmBonus)
+  } : undefined;
+  const statsView: CharacterStatsView = {
+    derived: derivedView,
+    ancestry: optionNames(draft?.ancestryIds, catalog?.ancestries ?? []),
+    background: optionNames(draft?.backgroundIds, catalog?.backgrounds ?? []),
+    physique: optionNames(draft?.physiqueIds, catalog?.physiques ?? []),
+    age: String(identity?.age || "Not provided"),
+    status: creation?.status === "COMPLETE" ? "Complete" : "Draft",
+    description: String(identity?.description || "Not provided"),
+    appearance: String(identity?.appearance || "Not provided"),
+    path: draft?.path === "body" ? "Body" : "Spirit",
+    cultivationChoice: String(draft?.cultivationChoice || "Not selected"),
+    startingTechnique: String(draft?.spellChoice || draft?.martialChoice || "Not selected"),
+    weapon: String(draft?.startingWeapon || "Not selected"),
+    insight: numOr(progression?.insight) ?? 0,
+    xp: numOr(progression?.xp) ?? 0,
+    stage: String(progression?.stage || "Not set"),
+    stageXPProgress: numOr(progression?.stageXPProgress) ?? 0,
+    spiritDCR: String(progression?.spiritDCR ?? "Unavailable"),
+    bodyDCR: String(progression?.bodyDCR ?? "Unavailable"),
+    vitalityEnergy: String(progression?.vitalityEnergy ?? "Unavailable"),
+    realm: String(asRecord(realm?.spirit)?.realm ?? realm?.realm ?? realm?.stage ?? "Not set"),
+    realmStage: String(asRecord(realm?.spirit)?.stage ?? "Not set"),
+    rulesVersion: String(character?.rulesVersion ?? "Unknown"),
+    currentStamina: numOr(combatState?.currentStamina) ?? numOr(combatState?.stamina),
+    currentSE: numOr(combatState?.currentSE) ?? numOr(combatState?.se),
+    currentSoul: numOr(combatState?.currentSoul),
+    vitalCharges: String(combatState?.vital ?? combatState?.vitalEnergy ?? progression?.vitalityEnergy ?? "—")
+  };
 
   return (
     <main className="page character-sheet-page">
@@ -203,68 +241,7 @@ export function CharacterSheet() {
           </nav>
 
           <div className="sheet-content" role="tabpanel">
-            {activeTab === "stats" && (
-              <>
-                <StatsTab sheet={sheet} starting={derived ? { strength: derived.strength, agility: derived.agility, willpower: derived.willpower } : undefined} onChange={(next) => updateSheet(() => next)} />
-
-                <details className="sheet-section sheet-rules-details">
-                  <summary>Rules-derived values (calculated)</summary>
-                  <p className="rules-note">Calculated automatically from your character data + shared rules; not manually editable here. Raw inputs are in the data-driven fields above.</p>
-                  <h3>Identity</h3>
-                  <dl className="sheet-grid">
-                    <div><dt>Age</dt><dd>{String(identity?.age || "Not provided")}</dd></div>
-                    <div><dt>Status</dt><dd>{creation?.status === "COMPLETE" ? "Complete" : "Draft"}</dd></div>
-                    <div><dt>Description</dt><dd>{String(identity?.description || "Not provided")}</dd></div>
-                    <div><dt>Appearance</dt><dd>{String(identity?.appearance || "Not provided")}</dd></div>
-                  </dl>
-                  <h3>Creation Choices</h3>
-                  <dl className="sheet-grid">
-                    <div><dt>Ancestry</dt><dd>{optionNames(draft?.ancestryIds, catalog?.ancestries ?? [])}</dd></div>
-                    <div><dt>Background</dt><dd>{optionNames(draft?.backgroundIds, catalog?.backgrounds ?? [])}</dd></div>
-                    <div><dt>Physique</dt><dd>{optionNames(draft?.physiqueIds, catalog?.physiques ?? [])}</dd></div>
-                    <div><dt>Cultivation path</dt><dd>{draft?.path === "body" ? "Body" : "Spirit"}</dd></div>
-                    <div><dt>Cultivation technique or manual</dt><dd>{String(draft?.cultivationChoice || "Not selected")}</dd></div>
-                    <div><dt>Starting technique</dt><dd>{String(draft?.spellChoice || draft?.martialChoice || "Not selected")}</dd></div>
-                    <div><dt>Weapon or tool</dt><dd>{String(draft?.startingWeapon || "Not selected")}</dd></div>
-                    <div><dt>Character Points</dt><dd>{preview ? `${preview.remainingCP} remaining` : "Unavailable"}</dd></div>
-                  </dl>
-                  <h3>Attributes (calculated)</h3>
-                  <dl className="sheet-grid">
-                    {(["strength", "agility", "willpower"] as const).map((a) => <div key={a}><dt>{a[0].toUpperCase() + a.slice(1)}</dt><dd>{derived?.[a] === undefined ? "Unavailable" : `Rank ${attributeRank(derived[a] as number)}`}</dd></div>)}
-                    {[["Stamina", "stamina"], ["Physical Damage", "physicalDamage"], ["Defense", "defense"], ["Attack Speed", "attackSpeed"], ["Movement Speed", "movementSpeed"], ["Spirit Energy", "spiritEnergy"], ["Spirit Energy Control", "spiritEnergyControl"], ["Soul Defense", "soulDefense"], ["Soul Strength", "soulStrength"], ["Soul Track", "soulTrack"]].map(([label, key]) => <div key={key}><dt>{label}</dt><dd>{(derived?.[key] as number | undefined) ?? "Unavailable"}</dd></div>)}
-                  </dl>
-                  <h3>Talents (calculated)</h3>
-                  <dl className="sheet-grid">
-                    {Object.entries(TALENT_LABELS).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{talentRank(derived?.talents?.[key] ?? 0)}</dd></div>)}
-                  </dl>
-                  <h3>Progression</h3>
-                  <dl className="sheet-grid">
-                    <div><dt>Insight</dt><dd>{String(progression?.insight ?? 0)}</dd></div>
-                    <div><dt>XP</dt><dd>{String(progression?.xp ?? 0)}</dd></div>
-                    <div><dt>Stage</dt><dd>{String(progression?.stage || "Not set")}</dd></div>
-                    <div><dt>Stage XP progress</dt><dd>{String(progression?.stageXPProgress ?? 0)}</dd></div>
-                    <div><dt>Spirit DCR</dt><dd>{String(progression?.spiritDCR ?? "Unavailable")}</dd></div>
-                    <div><dt>Body DCR</dt><dd>{String(progression?.bodyDCR ?? "Unavailable")}</dd></div>
-                    <div><dt>Vital Energy</dt><dd>{String(progression?.vitalityEnergy ?? "Unavailable")}</dd></div>
-                  </dl>
-                  <h3>Realm</h3>
-                  <dl className="sheet-grid">
-                    <div><dt>Realm Bonus</dt><dd>{String(d?.realmBonus ?? realm?.realmBonus ?? "Unavailable")}</dd></div>
-                    <div><dt>Path</dt><dd>{draft?.path === "body" ? "Body" : "Spirit"}</dd></div>
-                    <div><dt>Realm</dt><dd>{String(asRecord(realm?.spirit)?.realm ?? realm?.realm ?? realm?.stage ?? "Not set")}</dd></div>
-                    <div><dt>Stage</dt><dd>{String(asRecord(realm?.spirit)?.stage ?? "Not set")}</dd></div>
-                    <div><dt>Rules version</dt><dd>{String(character.rulesVersion ?? "Unknown")}</dd></div>
-                  </dl>
-                  <h3>Combat state</h3>
-                  <dl className="sheet-grid">
-                    <div><dt>Stamina</dt><dd>{String(combatState?.currentStamina ?? combatState?.stamina ?? "—")} / {String(combatState?.maxStamina ?? derived?.stamina ?? "—")}</dd></div>
-                    <div><dt>Spirit Energy</dt><dd>{String(combatState?.currentSE ?? combatState?.se ?? "—")} / {String(combatState?.maxSE ?? derived?.spiritEnergy ?? "—")}</dd></div>
-                    <div><dt>Soul</dt><dd>{String(combatState?.currentSoul ?? "—")} / {String(combatState?.maxSoul ?? derived?.soulTrack ?? "—")}</dd></div>
-                    <div><dt>Vital charges</dt><dd>{String(combatState?.vital ?? combatState?.vitalEnergy ?? progression?.vitalityEnergy ?? "—")}</dd></div>
-                  </dl>
-                </details>
-              </>
-            )}
+            {activeTab === "stats" && <StatsTab sheet={sheet} view={statsView} onChange={(next) => updateSheet(() => next)} />}
 
             {activeTab === "techniques" && <TechniquesTab sheet={sheet} onChange={(next) => updateSheet(() => next)} />}
             {activeTab === "inventory" && <InventoryTab sheet={sheet} onChange={(next) => updateSheet(() => next)} />}

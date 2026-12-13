@@ -1,8 +1,8 @@
-import { CoreStats, type StartingValues } from "./CoreStats";
+import { CoreStats, type CharacterStatsView } from "./CoreStats";
 import { FieldList } from "./SheetField";
 import { type CharacterSheetData, type SheetField, type SheetSection, newId, reindex, sorted } from "./sheetModel";
 
-export function StatsTab({ sheet, onChange, starting }: { sheet: CharacterSheetData; onChange: (next: CharacterSheetData) => void; starting?: StartingValues }) {
+export function StatsTab({ sheet, onChange, view }: { sheet: CharacterSheetData; onChange: (next: CharacterSheetData) => void; view?: CharacterStatsView }) {
   const sections = sorted(sheet.sections);
   const sectionOptions = sections.map((s) => ({ id: s.id, name: s.name }));
 
@@ -48,7 +48,7 @@ export function StatsTab({ sheet, onChange, starting }: { sheet: CharacterSheetD
 
   return (
     <div className="sheet-tab-panel">
-      <CoreStats sheet={sheet} onChange={onChange} starting={starting} />
+      <CoreStats sheet={sheet} onChange={onChange} view={view} />
 
       <div className="sheet-toolbar">
         <h3>Custom sections</h3>

@@ -75,7 +75,7 @@ describe("character flows", () => {
 
     expect(await screen.findByRole("heading", { name: "Saved Hero" })).toBeTruthy();
     expect(screen.getByText("Human Ancestor")).toBeTruthy();
-    expect(screen.getByText("Rank 4")).toBeTruthy();
+    expect(screen.getByText(/Rank 4 \(Above Average\)/)).toBeTruthy();
     expect(screen.getByText("Average")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Edit Character" }).getAttribute("href")).toBe("/characters/character-1/edit");
   });
