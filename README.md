@@ -16,7 +16,7 @@ Immortal Cultivation is an online tabletop roleplaying platform for managing cha
 - `server/` - Express API, Socket.IO server, and Prisma configuration
 - `shared/` - Shared types, schemas, and game-rule modules
 - `test/` - Integration and end-to-end tests
-- `docs/` - Product, architecture, database, API, rules, and development specifications
+- `docs/` - Game-rules specifications, reference rulebooks, deployment guide, and testing guide
 
 ## Local setup
 

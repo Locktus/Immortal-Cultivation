@@ -4,7 +4,7 @@
 **Version:** 1.0
 **Status:** Living document — record every disagreement; resolve with project owner; **never silently invent.**
 **Phase:** P0.21 (Correctness + conflict register)
-**Companion:** `CORE_MECHANICS_COMPLETENESS_ROADMAP.md` §1A/§1B; `docs/game_rules/*`
+**Companion:** `docs/game_rules/*`
 
 ---
 
@@ -12,7 +12,7 @@
 
 - **Never invent mechanics.** Implement only what official documents or *approved* specifications say. Unclear → **unresolved**, implement surrounding system, **ask owner.** Label allowed placeholders; never mistake for official.
 - **Authority order** (repo + books): **Cultivator's Codex governs where it differs from Core Rulebook**; **Body Cultivator Manual governs body cultivation where it conflicts** (and is a **playtest draft**); **The Pavilion** = technique/art/spell/body-manual catalog; **Core Rulebook** = general system; `docs/game_rules/*` = app-framework + verified extracts. **Missing supplements must be flagged, not guessed.**
-- **Flag conflicts.** Two sources disagree + no authority → record here; resolve with **owner approval**; don't silently choose. `COPILOT_INSTRUCTIONS.md`: "flag the conflict for the project owner."
+- **Flag conflicts.** Two sources disagree + no authority → record here; resolve with **owner approval**; don't silently choose: "flag the conflict for the project owner."
 - **Provenance/status.** Keep `rulesStatus`/`rulesVersion`. Recognized statuses: `NOT_REVIEWED`, `SOURCE_IDENTIFIED`, `RULE_EXTRACTED`, `GM_RULING`, `HOUSE_RULE`, `UNRESOLVED`, `PLACEHOLDER`, `PENDING_RULE_APPROVAL`, `COMPLETE`. (`PENDING_RULE_APPROVAL` creation + `COMPLETE` from shared `CharacterCreationStatus`.)
 - **No silent change.** Not silently change existing character data on rules updates; `rulesVersion` + `CharacterHistory`. 
 
@@ -26,13 +26,13 @@
 3. `Body Cultivator Manual.docx` — **playtest draft**; **governs body cultivation where it conflicts** (incl. Core); **Part V "Changes to Other Books"** + **open playtest questions**; `not invented`.
 4. `The Pavilion.docx` — catalog + writing guides + `Roll of Names`; `UNRESOLVED` seeds; `not invented`.
 
-**App specs** `docs/game_rules/*`, `docs/API_SPECIFICATION`, `docs/DATABASE_SPECIFICATION`, `docs/ARCHITECTURE`, `docs/WEBSITE_PROJECT_SPECIFICATION`, `docs/development/*`, `COPILOT_INSTRUCTIONS.md`; `shared/*`; `server/src/rules/*` + `server/src/schemas/rolls.ts`.
+**App specs** `docs/game_rules/*`, `docs/development/DEPLOYMENT_GUIDE.md`, `docs/development/TESTING_GUIDE.md`; `shared/*`; `server/src/rules/*` + `server/src/schemas/rolls.ts`.
 
 ### Status notes (not conflicts; clarity)
 - `docs/game_rules/DICE_AND_ROLL_SPECIFICATION` — **Core Rulebook verified for Core Rolls + Power Level combat**; C15/C16 done; `Known limitation C18`; **not invented**. (Earlier "Framework — requires verification" superseded; `combat-clash` REST+socket.)
 - `docs/game_rules/CHARACTER_CREATION_SPECIFICATION` — **"Framework — Requires Cultivator's Codex Verification"**; app behavior, not unverified mechanics; `UNRESOLVED`.
 - `docs/game_rules/GAME_RULES_DATA_SPECIFICATION` — **"Framework — Requires Rules Verification"**; **does not invent**; unresolved marked; `RULE_EXTRACTED`; `HOUSE_RULE`.
-- `COPILOT_INSTRUCTIONS.md` "Framework ... Requires verification" lines vs `DICE` verified — scope differs; conflict noted; `docs/game_rules` + books authoritative.
+- Former repo instruction docs described frameworks as requiring verification while `DICE` was verified — scope differs; conflict noted; `docs/game_rules` + books authoritative.
 
 ---
 
@@ -52,7 +52,7 @@ Referenced but **not in `docs/reference`**; structure may be implemented, **cont
 
 ## 3. Conflicts (Core ↔ Codex ↔ Body ↔ Pavilion ↔ code/docs)
 
-Status: **RESOLVED (book authority)** / **CODE-ALIGNED** / **NEEDS OWNER**. `C#` references `CORE_MECHANICS_COMPLETENESS_ROADMAP`.
+Status: **RESOLVED (book authority)** / **CODE-ALIGNED** / **NEEDS OWNER**. `C#` references are pre-existing correctness IDs retained for traceability.
 
 | # | Conflict | Sources | Recommended | Status |
 |---|---|---|---|---|
@@ -78,15 +78,15 @@ Status: **RESOLVED (book authority)** / **CODE-ALIGNED** / **NEEDS OWNER**. `C#`
 | 20 | **Power-Level tie vs contested-core tie.** PL `DRAW`+complication vs contested `tie→higher realm→defender`. | Core Ch.2/12. | separate `PowerLevelOutcome` vs `ContestedCoreRollOutcome`; `resolveContestedCoreRoll` + `resolvePowerLevelOutcome`. (C14; P3 planned) | **CODE-ALIGNED** (contested P3.1 planned) |
 | 21 | **`DICE_AND_ROLL_SPECIFICATION`** updated table vs rulebook + stale line. | `DICE…`. | **C3 fixed**. | **CODE-ALIGNED** |
 | 22 | **Shared type drift.** `CharacterCreationStatus` lacks `COMPLETE`; `CharacterCreationState` vs `CharacterDraftState`; `rulesStatus`. | `shared/*`. | **C22** canonical + shared Zod. | **CODE-ALIGNED** |
-| 23 | **Socket event names.** code `join-campaign`/`roll:submit` + `chat:*` vs docs `campaign:join`/`roll:request`/`campaign:*`. | `docs/API…`/`COPILOT…`; `index.ts`. | **C23** canonical + aliases + sync. | **CODE-ALIGNED** |
+| 23 | **Socket event names.** code `join-campaign`/`roll:submit` + `chat:*` vs docs `campaign:join`/`roll:request`/`campaign:*`. | former API/instruction docs; `index.ts`. | **C23** canonical + aliases + sync. | **CODE-ALIGNED** |
 | 24 | **`SESSION_SECRET`.** env has it; **unused**. | `.env.example`;`render.yaml`;`session.ts`. | random 32-byte + SHA-256; retained; note. (C24) | **CODE-ALIGNED** |
 | 25 | **Core vs Codex ordering / `Burden`+`Reincarnator`.** | Core; Codex. | Codex governs; re-validate `reincarnator` check. | **NEEDS OWNER** |
 | 26 | **Crafting Guide absent.** | Core Ch.14; `docs/reference`. | structure only; **not invented**; flag missing supplement. | **NEEDS OWNER / missing source** |
-| 27 | **`COPILOT_INSTRUCTIONS.md` ≡ `Instructions.md`.** duplicate; `COPILOT` says save as COPILOT. | repo root. | **canonical = `COPILOT_INSTRUCTIONS.md`**; `Instructions.md` → alias. (P0.21) | **RESOLVED** |
+| 27 | **Duplicate repo instruction docs.** Two copies of the same instructions existed. | repo root. | **Both removed in the document cleanup**; neither is canonical. (P0.21; resolved by removal) | **RESOLVED** |
 | 28 | **Body "playtest" vs Core "final".** Body says playtest + Part V changes; numbers flagged. | Core; Body. | Body governs body; **playtest**; apply Part V; `not invented`. | **RESOLVED (book)** + Part-V list |
 | 29 | **C18 server-authoritative mechanics.** client-supplied modifiers; `characterId` not cross-checked. | `app.ts`;`index.ts`;`DICE…`. | **C18/P1.17**: server-derived; `not invented`. | **NEEDS OWNER** / planned Phase 1 |
 
-> "**NEEDS OWNER**" items are **not blocked silently**; implementing parts that don't depend on the choice is fine, but the contested rule must not be silently invented. `CODE-ALIGNED` = current code already matches recommended. `RESOLVED` = book authority clear; remaining is a **gap**, not a conflict. `C…` = `CORE_MECHANICS_COMPLETENESS_ROADMAP` correctness id; `P…` = phase.
+> "**NEEDS OWNER**" items are **not blocked silently**; implementing parts that don't depend on the choice is fine, but the contested rule must not be silently invented. `CODE-ALIGNED` = current code already matches recommended. `RESOLVED` = book authority clear; remaining is a **gap**, not a conflict. `C…` = correctness id; `P…` = phase.
 
 ---
 
