@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { EquipmentBoard } from "./EquipmentBoard";
 import { FieldList } from "./SheetField";
 import { EXAMPLE_EQUIPMENT_SLOTS, type CharacterSheetData, type SheetEquipmentSlot, type SheetInventoryItem, newId, reindex, sorted } from "./sheetModel";
 
@@ -74,6 +75,16 @@ export function InventoryTab({ sheet, onChange }: { sheet: CharacterSheetData; o
     setInventory(inventory.map((x) => x.id === itemId ? { ...x, equippedSlotIds: slotId ? x.equippedSlotIds.filter((s) => s !== slotId) : [] } : x));
   }
 
+  function moveItem(itemId: string, from: string | undefined, to: string | undefined) {
+    setInventory(inventory.map((x) => {
+      let ids = x.equippedSlotIds;
+      if (x.id === itemId) ids = ids.filter((s) => s !== from && s !== to);
+      else if (to) ids = ids.filter((s) => s !== to); // bump whatever was there
+      if (x.id === itemId && to) ids = [...ids, to];
+      return { ...x, equippedSlotIds: ids };
+    }));
+  }
+
   const equipped = inventory.filter((it) => it.equippedSlotIds.length > 0);
   const q = search.trim().toLowerCase();
   const carried = inventory.filter((it) => {
@@ -96,6 +107,8 @@ export function InventoryTab({ sheet, onChange }: { sheet: CharacterSheetData; o
         </div>
       </div>
       {slots.length === 0 && <p className="rules-note">No equipment slots. Slots are data-driven — create any you like (no fixed number).</p>}
+      <EquipmentBoard slots={slots} items={inventory} backpack={carried} canEquip={canEquip} onMove={moveItem} />
+      <details className="sheet-categories"><summary>Edit slots</summary>
       <div className="sheet-slots">
         {slots.map((slot) => {
           const occupants = inventory.filter((it) => it.equippedSlotIds.includes(slot.id));
@@ -110,7 +123,7 @@ export function InventoryTab({ sheet, onChange }: { sheet: CharacterSheetData; o
                 </div>
               </div>
               <input aria-label="Slot description" placeholder="Slot description (optional)" value={slot.description ?? ""} onChange={(e) => updateSlot(slot.id, { description: e.target.value })} />
-              <input aria-label="Accepted slot types" placeholder="Accepted slot types (comma-separated, optional)" value={(slot.acceptedSlotTypes ?? []).join(", ")} onChange={(e) => updateSlot(slot.id, { acceptedSlotTypes: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} />
+              <input aria-label="Accepted slot types" placeholder="Accepted slot types (comma-separated, optional)" defaultValue={(slot.acceptedSlotTypes ?? []).join(", ")} onBlur={(e) => updateSlot(slot.id, { acceptedSlotTypes: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} />
               <div className="sheet-slot-occupant">
                 {occupants.length === 0 ? <span className="rules-note">Empty</span> : occupants.map((it) => (
                   <span key={it.id} className="sheet-option-row">{it.name} <button type="button" title="Unequip" onClick={() => unequip(it.id, slot.id)}>Unequip</button></span>
@@ -122,6 +135,8 @@ export function InventoryTab({ sheet, onChange }: { sheet: CharacterSheetData; o
           );
         })}
       </div>
+
+      </details>
 
       {/* Carried Inventory */}
       <div className="sheet-toolbar"><h3>Carried Inventory <small>({carried.length})</small></h3><button type="button" className="primary-button" onClick={addItem}>Add item</button></div>
@@ -142,7 +157,7 @@ export function InventoryTab({ sheet, onChange }: { sheet: CharacterSheetData; o
 
       {carried.length === 0 && inventory.length === 0 && <p className="rules-note">No items. Cultivation items, manuals, materials, medicines, spiritual objects and campaign objects are all representable.</p>}
 
-      {carried.map((it) => <ItemCard key={it.id} item={it} sheet={sheet} slots={slots} categories={categories} expanded={expanded[it.id] ?? false} onToggle={() => setExpanded((e) => ({ ...e, [it.id]: !(e[it.id] ?? false) }))} onUpdate={(patch) => updateItem(it.id, patch)} onRemove={() => removeItem(it.id)} onEquip={(slotId) => equip(it.id, slotId, false)} onUnequip={() => unequip(it.id)} categoryName={categoryName} slotName={slotName} />)}
+      {carried.map((it) => <ItemCard key={it.id} item={it} sheet={sheet} slots={slots} categories={categories} expanded={expanded[it.id] ?? false} onToggle={() => setExpanded((e) => ({ ...e, [it.id]: !(e[it.id] ?? false) }))} onUpdate={(patch) => updateItem(it.id, patch)} onRemove={() => removeItem(it.id)} onEquip={(slotId) => equip(it.id, slotId, true)} onUnequip={() => unequip(it.id)} categoryName={categoryName} slotName={slotName} />)}
 
       {/* equipped items are still listed under slots; show a compact list too */}
       {equipped.length > 0 && (
@@ -201,7 +216,7 @@ function ItemCard({ item, slots, categories, expanded, onToggle, onUpdate, onRem
             <label>Weight<input type="number" value={item.weight ?? ""} onChange={(e) => onUpdate({ weight: e.target.value === "" ? undefined : Number(e.target.value) })} /></label>
             <label>Value<input type="number" value={item.value ?? ""} onChange={(e) => onUpdate({ value: e.target.value === "" ? undefined : Number(e.target.value) })} /></label>
             <label>Rarity / grade<input value={item.rarity ?? ""} onChange={(e) => onUpdate({ rarity: e.target.value })} /></label>
-            <label>Slot types<input placeholder="e.g. hand, head" value={(item.slotTypes ?? []).join(", ")} onChange={(e) => onUpdate({ slotTypes: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} /></label>
+            <label>Slot types<input placeholder="e.g. hand, head" defaultValue={(item.slotTypes ?? []).join(", ")} onBlur={(e) => onUpdate({ slotTypes: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} /></label>
           </div>
           <label>Notes<textarea rows={2} value={item.notes ?? ""} onChange={(e) => onUpdate({ notes: e.target.value })} /></label>
           {/* equip / unequip */}
