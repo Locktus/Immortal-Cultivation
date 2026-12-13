@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { EquipmentBoard } from "./EquipmentBoard";
 import { FieldList } from "./SheetField";
-import { EXAMPLE_EQUIPMENT_SLOTS, type CharacterSheetData, type SheetEquipmentSlot, type SheetInventoryItem, newId, reindex, sorted } from "./sheetModel";
+import { defaultEquipmentSlots, type CharacterSheetData, type SheetEquipmentSlot, type SheetInventoryItem, newId, reindex, sorted } from "./sheetModel";
 
 export function InventoryTab({ sheet, onChange }: { sheet: CharacterSheetData; onChange: (next: CharacterSheetData) => void }) {
   const slots = sorted(sheet.equipmentSlots);
@@ -17,7 +17,7 @@ export function InventoryTab({ sheet, onChange }: { sheet: CharacterSheetData; o
 
   // ---- Equipment slots (data-driven, configurable) ----
   function addSlot() { setSlots(reindex([...slots, { id: newId(), name: `Slot ${slots.length + 1}`, order: slots.length }])); }
-  function seedExampleSlots() { setSlots(reindex([...slots, ...EXAMPLE_EQUIPMENT_SLOTS.map((s, i) => ({ id: newId(), name: s.name, order: slots.length + i }))])); }
+  function seedDefaultSlots() { setSlots(reindex([...slots, ...defaultEquipmentSlots().map((s, i) => ({ ...s, order: slots.length + i }))])); }
   function updateSlot(id: string, patch: Partial<SheetEquipmentSlot>) { setSlots(slots.map((s) => (s.id === id ? { ...s, ...patch } : s))); }
   function moveSlot(id: string, dir: -1 | 1) {
     const i = slots.findIndex((s) => s.id === id); const j = i + dir;
@@ -103,7 +103,7 @@ export function InventoryTab({ sheet, onChange }: { sheet: CharacterSheetData; o
       <div className="sheet-toolbar"><h3>Equipped Equipment</h3>
         <div className="button-row">
           <button type="button" className="secondary-button" onClick={addSlot}>Add equipment slot</button>
-          <button type="button" className="secondary-button" onClick={seedExampleSlots}>Add example slots</button>
+          <button type="button" className="secondary-button" onClick={seedDefaultSlots}>Add default slots</button>
         </div>
       </div>
       {slots.length === 0 && <p className="rules-note">No equipment slots. Slots are data-driven — create any you like (no fixed number).</p>}

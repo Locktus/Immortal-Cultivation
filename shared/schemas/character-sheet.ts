@@ -140,12 +140,30 @@ export const CharacterSheetDataSchema = z.object({
 }).passthrough();
 export type CharacterSheetData = z.infer<typeof CharacterSheetDataSchema>;
 
+// Pre-generated equipment slots every character starts with at creation.
+// Names only — callers supply fresh IDs per character via defaultEquipmentSlots().
+export const DEFAULT_EQUIPMENT_SLOT_NAMES = ["Head", "Left Arm", "Right Arm", "Boot", "Legs", "Chest", "Belt", "Accessory", "Additional Accessory"] as const;
+
+export function defaultEquipmentSlots(makeId: () => string): SheetEquipmentSlot[] {
+  return DEFAULT_EQUIPMENT_SLOT_NAMES.map((name, order) => ({ id: makeId(), name, order }));
+}
+
+// Seed default equipment slots into `characterData.sheet` when absent.
+// An existing slots array (even empty — the user deleted them all) is
+// respected unchanged, and the original object is returned in that case.
+export function withDefaultEquipmentSlots(characterData: Record<string, unknown>, makeId: () => string): Record<string, unknown> {
+  const sheetValue = characterData.sheet;
+  const sheet = sheetValue && typeof sheetValue === "object" && !Array.isArray(sheetValue) ? sheetValue as Record<string, unknown> : {};
+  if (Array.isArray(sheet.equipmentSlots)) return characterData;
+  return { ...characterData, sheet: { ...sheet, equipmentSlots: defaultEquipmentSlots(makeId) } };
+}
+
 export const EMPTY_SHEET: CharacterSheetData = {
   sections: [],
   resources: [],
   techniques: [],
   techniqueCategories: [],
-  equipmentSlots: [],
+  equipmentSlots: DEFAULT_EQUIPMENT_SLOT_NAMES.map((name, order) => ({ id: `default-slot-${order + 1}`, name, order })),
   inventory: [],
   itemCategories: [],
   history: []

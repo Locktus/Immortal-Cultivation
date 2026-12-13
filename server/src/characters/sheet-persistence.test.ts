@@ -89,6 +89,26 @@ describe("extensible character sheet persistence", () => {
     expect(types).toContain("UPDATED");
   });
 
+  it("pre-generates the default equipment slots at character creation", async () => {
+    const app = createApp(new MemoryAuthRepositories(), new MemoryCharacterRepositories());
+    const agent = await registerAgent(app, "slots@example.com", "Slots");
+
+    const created = await agent.post("/api/characters").send({ name: "Slots Hero", characterData: {} });
+    expect(created.status).toBe(201);
+    const slots = created.body.character.characterData.sheet.equipmentSlots as Array<{ id: string; name: string; order: number }>;
+    expect(slots.map((s) => s.name)).toEqual(["Head", "Left Arm", "Right Arm", "Boot", "Legs", "Chest", "Belt", "Accessory", "Additional Accessory"]);
+    expect(slots.map((s) => s.order)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(new Set(slots.map((s) => s.id)).size).toBe(9);
+
+    // Fresh IDs per character, and explicit slots at creation are respected.
+    const second = await agent.post("/api/characters").send({ name: "Second", characterData: {} });
+    const secondIds = (second.body.character.characterData.sheet.equipmentSlots as Array<{ id: string }>).map((s) => s.id);
+    expect(secondIds.some((id) => slots.some((s) => s.id === id))).toBe(false);
+
+    const custom = await agent.post("/api/characters").send({ name: "Custom", characterData: { sheet: { equipmentSlots: [{ id: "only", name: "Ring", order: 0 }] } } });
+    expect(custom.body.character.characterData.sheet.equipmentSlots.map((s: { name: string }) => s.name)).toEqual(["Ring"]);
+  });
+
   it("still validates known fields even with passthrough", async () => {
     const app = createApp(new MemoryAuthRepositories(), new MemoryCharacterRepositories());
     const agent = await registerAgent(app, "sheet2@example.com", "Sheet2");

@@ -1,5 +1,5 @@
 import bcrypt from "bcryptjs";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import express, { NextFunction, Request, Response } from "express";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { CharacterCreationStatus } from "@immortal-cultivation/shared";
 import { CORE_RULEBOOK_FINAL, CHARACTER_RULES_VERSION } from "@immortal-cultivation/shared";
 import { CharacterDataSchema } from "@immortal-cultivation/shared";
+import { withDefaultEquipmentSlots } from "@immortal-cultivation/shared";
 import { resolveRollInputs, resolveCombatant, recomputeDerived } from "@immortal-cultivation/shared";
 import { APPENDIX_C_PREGENERATED } from "@immortal-cultivation/shared";
 import { rollContested, rollAssisted, rollGroup, rollResolve, rollWeakPoint, rollSpellCombination } from "@immortal-cultivation/shared";
@@ -795,7 +796,7 @@ export function createApp(repositories?: AuthRepositories, characterRepositories
       return;
     }
     const owner = authenticatedUsers.get(request)!;
-    const character = await characters.create(owner.id, parsed.data);
+    const character = await characters.create(owner.id, { ...parsed.data, characterData: withDefaultEquipmentSlots(parsed.data.characterData, randomUUID) });
     // P2.7 (C7/C9): `CharacterHistory` `CREATED`.
     await characters.addHistory(character.id, owner.id, "CREATED", "Personal character created", undefined, { name: character.name, characterData: character.characterData, rulesVersion: character.rulesVersion });
     response.status(201).json({ character: safeCharacter(character) });
@@ -928,12 +929,17 @@ export function createApp(repositories?: AuthRepositories, characterRepositories
 
   app.post("/api/characters/:id/duplicate", requireAuth, async (request, response) => {
     const owner = authenticatedUsers.get(request)!;
-    const character = await characters.duplicate(owner.id, routeParam(request.params.id));
+    let character = await characters.duplicate(owner.id, routeParam(request.params.id));
     if (!character) {
       response.status(404).json({
         error: { code: "CHARACTER_NOT_FOUND", message: "Character not found." }
       });
       return;
+    }
+    // A duplicate is a new character: seed default slots if the source predates them.
+    const seededData = withDefaultEquipmentSlots(character.characterData, randomUUID);
+    if (seededData !== character.characterData) {
+      character = (await characters.update(owner.id, character.id, { characterData: seededData })) ?? character;
     }
     // P2.7 (C7/C9): `CharacterHistory` `DUPLICATED`.
     await characters.addHistory(character.id, owner.id, "DUPLICATED", "Personal character duplicated", undefined, { name: character.name, characterData: character.characterData, sourceId: routeParam(request.params.id) });
@@ -1189,7 +1195,7 @@ export function createApp(repositories?: AuthRepositories, characterRepositories
       response.status(404).json({ error: { code: "CAMPAIGN_NOT_FOUND", message: "Campaign not found." } });
       return;
     }
-    const character = await campaignCharacters.create(campaignId, user.id, parsed.data);
+    const character = await campaignCharacters.create(campaignId, user.id, { ...parsed.data, characterData: withDefaultEquipmentSlots(parsed.data.characterData, randomUUID) });
     response.status(201).json({ character: {
       id: character.id, campaignId: character.campaignId, ownerId: character.ownerId,
       name: character.name, characterData: character.characterData,
@@ -1210,7 +1216,7 @@ export function createApp(repositories?: AuthRepositories, characterRepositories
       response.status(404).json({ error: { code: "CHARACTER_NOT_FOUND", message: "Personal character not found." } });
       return;
     }
-    const character = await campaignCharacters.copyFromPersonal(campaignId, user.id, personal);
+    const character = await campaignCharacters.copyFromPersonal(campaignId, user.id, { ...personal, characterData: withDefaultEquipmentSlots(personal.characterData, randomUUID) });
     response.status(201).json({ character: {
       id: character.id, campaignId: character.campaignId, ownerId: character.ownerId,
       sourcePersonalCharacterId: character.sourcePersonalCharacterId, name: character.name,

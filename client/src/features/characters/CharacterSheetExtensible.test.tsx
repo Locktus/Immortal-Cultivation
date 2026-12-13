@@ -87,6 +87,16 @@ describe("extensible character sheet", () => {
     });
   });
 
+  it("pre-generates the default equipment slots on the Inventory tab", async () => {
+    setupFetch();
+    renderSheet();
+    await screen.findByRole("heading", { name: "Test Hero" });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Inventory" }));
+    const slotNames = (await screen.findAllByLabelText("Slot name") as HTMLInputElement[]).map((i) => i.value);
+    expect(slotNames).toEqual(["Head", "Left Arm", "Right Arm", "Boot", "Legs", "Chest", "Belt", "Accessory", "Additional Accessory"]);
+  });
+
   it("adds a manual journey entry on the History tab (bibliography & personal journey, not account history)", async () => {
     let lastPatch: unknown;
     setupFetch((b) => { lastPatch = b; });

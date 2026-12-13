@@ -122,7 +122,7 @@ export function newId(): string {
 }
 
 export function emptySheet(): CharacterSheetData {
-  return { sections: [], resources: [], techniques: [], techniqueCategories: [], equipmentSlots: [], inventory: [], itemCategories: [], history: [] };
+  return { sections: [], resources: [], techniques: [], techniqueCategories: [], equipmentSlots: defaultEquipmentSlots(), inventory: [], itemCategories: [], history: [] };
 }
 
 export function readSheet(characterData: Record<string, unknown> | undefined): CharacterSheetData {
@@ -134,7 +134,7 @@ export function readSheet(characterData: Record<string, unknown> | undefined): C
     resources: Array.isArray(raw.resources) ? raw.resources : [],
     techniques: Array.isArray(raw.techniques) ? raw.techniques : [],
     techniqueCategories: Array.isArray(raw.techniqueCategories) ? raw.techniqueCategories : [],
-    equipmentSlots: Array.isArray(raw.equipmentSlots) ? raw.equipmentSlots : [],
+    equipmentSlots: Array.isArray(raw.equipmentSlots) ? raw.equipmentSlots : defaultEquipmentSlots(),
     inventory: Array.isArray(raw.inventory) ? raw.inventory : [],
     itemCategories: Array.isArray(raw.itemCategories) ? raw.itemCategories : [],
     history: Array.isArray(raw.history) ? raw.history : []
@@ -150,11 +150,13 @@ export function reindex<T extends { order: number }>(items: T[]): T[] {
   return items.map((item, index) => ({ ...item, order: index }));
 }
 
-// Example default slots for initial testing (spec §6.1) — illustrative, NOT permanent rules.
-export const EXAMPLE_EQUIPMENT_SLOTS: Array<Pick<SheetEquipmentSlot, "name">> = [
-  { name: "Head" }, { name: "Body" }, { name: "Main Hand" }, { name: "Off Hand" },
-  { name: "Hands" }, { name: "Feet" }, { name: "Accessory" }, { name: "Additional Accessory" }
-];
+// Pre-generated equipment slots every character starts with at creation.
+// Keep in sync with DEFAULT_EQUIPMENT_SLOT_NAMES in shared/schemas/character-sheet.ts.
+export const DEFAULT_EQUIPMENT_SLOT_NAMES = ["Head", "Left Arm", "Right Arm", "Boot", "Legs", "Chest", "Belt", "Accessory", "Additional Accessory"] as const;
+
+export function defaultEquipmentSlots(): SheetEquipmentSlot[] {
+  return DEFAULT_EQUIPMENT_SLOT_NAMES.map((name, order) => ({ id: newId(), name, order }));
+}
 
 export function fieldDisplayValue(field: SheetField): string {
   const v = field.value;
